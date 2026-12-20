@@ -1,0 +1,11 @@
+import {bootstrap} from '../shared/infrastructure/bootstrap';
+import {ProductionController} from './infrastructure/controller';
+import {ProductionService} from './application/production';
+import {UOW} from '../shared/application/ports';
+import {pgUnitOfWork} from '../shared/infrastructure/db';
+import {EVENTS} from './application/ports/repository';
+import {PgEventRepository} from './infrastructure/repository';
+import {STOCK_MOVEMENT} from '../inventario/application/ports/movement';
+import {PgStockMovement} from '../inventario/infrastructure/movements';
+export const providers=[ProductionService,{provide:UOW,useValue:pgUnitOfWork},{provide:EVENTS,useClass:PgEventRepository},{provide:STOCK_MOVEMENT,useClass:PgStockMovement}];
+bootstrap('production',3002,ProductionController,providers).catch(e=>{console.error(e.message);process.exit(1);});

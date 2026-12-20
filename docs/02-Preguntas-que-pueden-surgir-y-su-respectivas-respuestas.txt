@@ -1,0 +1,83 @@
+1. Fórmulas y materiales del taller
+Quinto puesto (blancas): Ya está claro que los moños son 4 blancos y 4 morados. ¿De qué color van sus lados, roseta, tiras de 70 y el centro (cuando se elige centro "del color")? ¿Blancos o morados?
+
+Tiras de 70 y espuma:
+
+¿Cuántas tiras de 70 lleva cada estrella (1, 2, 3...)?
+
+Cuando en Finalistas, MoC o PeTri se reemplazan por espuma, ¿solo se indica en la descripción final o también hay que contar unidades/medidas de espuma en el inventario?
+
+En los festivales, los puestos del 1° al 5° (que llevan centro de 30 cm y 2 lados, sin estrella), ¿llevan tiras de 70 o no?
+
+Finalistas en festivales: Dijiste "Finalistas solo del azul al rojo, 8 finalistas". ¿Son 8 azules y 8 rojas (16 en total, igual que en ferias que son 8 de cada color) o 8 en total (4 y 4)?
+
+Cartones y tapas: Como cada estrella lleva su cartón base y una tapa del mismo tamaño, ¿en la cuenta final prefieres ver el total sumado (ej. 100 cartones de 11 para 50 estrellas) o desglosado (50 cartones base + 50 tapas)?
+
+Botones: ¿Los botones también deben aparecer contabilizados en el inventario (1 por estrella) o solo las rosetas? Si se cuentan, ¿llevan color o son genéricos?
+
+Estados semiterminados en taller: En tu ejemplo mencionaste "10 solo estrella, 5 con roseta y 5 con tiras de abajo". Para que la resta de insumos faltantes sea exacta, ¿qué materiales ya tiene consumidos cada estado?
+
+Solo estrella: ¿moños + cartón base (incluye tapa o la tapa va después)?
+
+Con roseta: ¿lo anterior + roseta + botón?
+
+Con tiras de abajo: ¿a qué llamas exactamente "tiras de abajo" (centro + 2 lados, tiras de 70, o ya sería la estrella terminada al 100%)? ¿Manejamos algún otro estado intermedio?
+
+2. Flujo de ferias e inventario de rosetas
+Descuentos y devoluciones en Inventario de Rosetas: Si en una feria se descuentan rosetas del inventario global y luego alguien edita la cantidad a la baja o elimina esa feria, ¿esas rosetas deben devolverse automáticamente al stock? Además, ¿el sistema debe permitir descuentos aunque el inventario esté en 0 (quedar en negativo para avisar faltante) o bloquearlo?
+
+Datos y ciclo de vida de una feria/festival: Además del nombre y tipo, ¿qué datos necesitas guardar por evento (ej. fecha de entrega, cliente/ciudad, observaciones)? Y cuando un evento pasa a hecho/entregado, ¿debe quedar bloqueado contra ediciones de empleados (solo editable por Supervisor) o siempre abierto?
+
+3. Arquitectura y stack técnico
+Tecnologías preferidas (o exigidas): ¿Tienes algún stack específico en mente o te propongo el más sólido en capa gratuita? Por ejemplo:
+
+Frontend (mobile-first / PWA instalable): React, Next.js, Vue o Angular.
+
+Backend (servicios + hexagonal): Node.js (NestJS / TypeScript), Python (FastAPI) o Java (Spring Boot).
+
+Base de datos gratuita: Firestore (mismo ecosistema Firebase) o PostgreSQL (Supabase / Neon).
+
+Granularidad de los servicios: ¿Es un proyecto con requisito académico/empresarial de tener varios microservicios desplegados por separado (por ejemplo: Usuarios/Auth, Ferias y Cálculo, Inventario de Rosetas y Auditoría/Changelog) o prefieres 2–3 servicios bien delimitados para mantenerlo fácil de alojar gratis?
+
+Respuestas:
+
+lo unico que es morado de quinto puesto son los 4 moños, tanto los centros lados y tiras de 70 van blancas, cuando se elige centros del color, el quitno puesto no es afectado, siguen siendo blanco en cualquier csa
+
+
+1.2 cada estrella lleva un par de tiras de 70, pero en el taller se suele contar como una y cortan dobles. tambien hay descontar en el inventario donde llegue a ser espuma, pero no hay medidas, solo espuma. En los festivales NO se llevan tiras de 70
+
+
+
+1.3 si, son 8 azules y 8 rojas, las finalistas de los festivales.
+
+
+
+1.4 La cuenta de los cartones debe ser desglosado, (50 cartones base + 50 tapas)
+
+
+
+1.5 Los botones tambien deben salir en el inventario, solo haz una cuenta de cuantos se necesitan y si hay, pero no son de un color especifica, varia mucho para cada feria
+
+
+
+1.6 solo estrella es moños + carton base, con roseta es todo lo anterios mas solo roseta, no con boton incluido, con tiras de abajo me refiero a centro + 2 lados, tambien podria tener solo tiras de arriba, que son las de 70, o podrian tener tiras de arriba, abajo, tapa puesta y no tener roseta, o estar exactamente asi pero con roseta y sin boton, al 100%. No necesariamente en ese orden, puede tener tiras de abajo solamente, roseta y boton, es decir, le faltaria tiras de arriba y tapa, ese tipo de combinaciones se pueden hacer
+
+
+
+
+
+2. si debe permitir descuentos aunque el inventario este en 0 para que el jefe vea que faltan 15 rosetas para una feria y para que feria faltan y si se elima una feria esas rosetas deben volver al stock
+
+
+
+2.2 los unicos datos necesarios, aparte de la cantidad y todo lo hablado, es nombre, tipo y observaciones, el unico que puede marcar como completado una feria es el jefe y el supervisor, y si quedaria bloqueado contra ediciones de empleados o el jefe.
+
+
+
+3. Frontend (mobile-first / PWA instalable): React, Next.js, Vue o Angular.
+
+Backend (servicios + hexagonal): Node.js (NestJS / TypeScript), Python (FastAPI) o Java (Spring Boot).
+
+Base de datos gratuita: Firestore (mismo ecosistema Firebase) o PostgreSQL (Supabase / Neon).
+
+2–3 servicios bien delimitados para mantenerlo fácil de alojar gratis

@@ -1,0 +1,30 @@
+# Decisiones de diseño y alcance — Cintas FC
+
+## Reglas ajustadas por las respuestas del usuario
+- Inventario general de insumos y lotes ensamblados. Los lotes se identifican por composición exacta, no solo por el nombre.
+- Los cambios de tamaño/color incompatibles excluyen avances sin destruir historial; recuperación explícita al stock si existe físicamente.
+- La finalización con faltantes obliga a dos confirmaciones sucesivas en backend, con motivo y snapshot. El desafío expira y se invalida ante modificaciones.
+- Centros de 30 cm blancos o del color. Quinto siempre blanco; tricolor siempre azul 25 cm.
+- Se mantiene el logotipo oficial, estética negra y dorada, navegación táctil. Inventario general es un ítem adicional; en móvil los accesos secundarios se alojan en Menú.
+- Estados semiterminados según seis banderas aplicables. No hay orden forzado. Para marcar una unidad terminada debe existir un lote con todas las banderas aplicables; materiales sueltos por sí solos no constituyen una premiación terminada.
+- Actualización entre turnos por sondeo cada 12–15 s (no WebSocket).
+- Los descuentos de rosetas pueden ser negativos; los demás artículos físicos no pueden bajar de cero. Atribución de déficit según uso neto más reciente, no reservas FIFO exactas. El Kardex conserva los movimientos por evento individual.
+- El saldo de rosetas se atribuye a eventos activos. Cuando se modifica una receta que cambia componentes registrados, la decisión del usuario de invalidar piezas prevalece sobre reinterpretar automáticamente componentes existentes: quedan reservados hasta corrección, recuperación o eliminación. Cambiar la cantidad de un lote o desmarcar roseta revierte la diferencia.
+- Recuperar un ensamble incompatible lo coloca en el inventario general con su composición original; no desarma sus componentes.
+- No se permite editar un evento completado sin reabrirlo primero (solo supervisor).
+- El evento conserva un documento de líneas y lotes JSONB. Se bloquea por fila y se validan cantidades/propiedades en backend, con límite de 150 líneas y 1000 registros. Los historiales son tablas separadas append-only.
+- No se generan dinero ni contabilidad financiera.
+
+## Criterios de aceptación seleccionados
+1. Feria de base: 264 premiaciones, 264 estrellas, 2.112 moños normales, 480 delgaditos, 528 lados, 264 rosetas, 264 botones.
+2. Festival: 148 premiaciones, 48 estrellas, 384 moños normales, 224 delgaditos, 100 centros de 30 cm; cero tiras de 70 por defecto.
+3. Un lote de 20 estrellas tomado del stock reduce exactamente 20 unidades del ensamble con la misma configuración.
+4. Registrar rosetas sueltas y trasladarlas a un ensamble no genera un segundo descuento.
+5. Dos registros concurrentes no pierden cambios; la operación de inventario queda en la misma transacción. La auditoría y los movimientos se escriben antes del commit.
+6. Solicitudes de usuarios pendientes, rechazados, eliminados o sin email verificado no acceden a endpoints operativos.
+7. Un empleado no puede completar/reabrir ni acceder a administración de usuarios o auditoría.
+8. Una entrega incompleta requiere dos desafíos de confirmación y motivo escrito; la entrega queda en solo lectura.
+9. No se almacena contraseña en PostgreSQL. La cuenta inicial la crea el supervisor con seed autenticado.
+
+## Pendientes antes de uso empresarial real
+Configurar Firebase y Supabase de la empresa, ejecutar pruebas manuales de registro/roles con Firebase real, definir una estrategia de backups y recuperación, instalar HTTPS/firewall y validar cuotas del proveedor. Una futura versión puede añadir WebSocket, limitador distribuido, asignación FIFO exacta del déficit, informes descargables y acceso offline con resolución de conflictos. El motor no calcula cantidades de rollos de cinta en metros porque ese dato no fue definido.

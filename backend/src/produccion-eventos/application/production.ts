@@ -1,0 +1,133 @@
+import {Injectable,Inject,ConflictException,ForbiddenException,NotFoundException,BadRequestException} from '@nestjs/common';
+import {randomUUID,randomBytes,createHmac,timingSafeEqual} from 'node:crypto';
+import {z} from 'zod';
+import {Actor,audit,checkActor} from '../../shared/application/security';
+import {UOW,UnitOfWork,Transaction} from '../../shared/application/ports';
+import {EVENTS,EventRepository,Event} from './ports/repository';
+import {STOCK_MOVEMENT,StockMovementPort} from '../../inventario/application/ports/movement';
+import {Line,Entry,Counts,Flags,EventType,summary,description,coverage,stable,applicable,assemblyKey,add,isRosette} from '../domain/materials';
+import {entrySchema,eventSchema,completionSchema} from './validation';
+type EventPayload=z.infer<typeof eventSchema>;
+type EntryPayload=z.infer<typeof entrySchema>;
+type Completion=z.infer<typeof completionSchema>;
+const challengeSecret=randomBytes(32);
+const view=(e:Event)=>({...e,...summary(e.lines,e.entries),description:description(e.lines,e.observations)});
+const active=(e:Entry)=>!e.invalidated&&!e.recovered;
+function debitSum(entries:Entry[]){return entries.reduce((m,e)=>add(m,e.debits),{} as Counts);}
+async function lock(repo:EventRepository,c:Transaction,id:string,a:Actor,allowCompleted=false){
+ await checkActor(c,a);
+ const e=await repo.lock(c,id);
+ if(!e)throw new NotFoundException('Evento no encontrado');
+ if(!allowCompleted&&e.state==='COMPLETADA')throw new ForbiddenException('Evento completado. El supervisor debe reabrirlo.');
+ return e;
+}
+async function save(repo:EventRepository,c:Transaction,e:Event){
+ e.revision++;e.updated_at=new Date().toISOString();
+ await repo.save(c,e);
+ return view(e);
+}
+// Las entradas sueltas se convierten en un lote sin cobrar por segunda vez la misma roseta.
+function consumeLoose(entries:Entry[],need:Counts){
+ const transfers:Entry[]=[],left={...need};
+ for(const e of entries.filter(e=>active(e)&&e.key)){
+  const k=e.key!,take=Math.min(e.qty,left[k]||0);
+  if(take===0)continue;
+  const ratio=take/e.qty,debits:Counts={};
+  for(const [d,n] of Object.entries(e.debits))debits[d]=Math.round(n*ratio);
+  const slice:Entry={...e,id:randomUUID(),qty:take,coverage:{[k]:take},debits};
+  transfers.push(slice);e.qty-=take;add(e.coverage,slice.coverage,-1);add(e.debits,debits,-1);left[k]-=take;
+ }
+ return {transfers,left};
+}
+function newEntry(e:Event,p:EntryPayload,a:Actor):Entry{
+ const base={id:randomUUID(),qty:p.qty,source:p.source,user:a.name,at:new Date().toISOString(),debits:{} as Counts,coverage:{} as Counts};
+ if(p.mode==='LOOSE'){return {...base,key:p.key,coverage:{[p.key]:p.qty},debits:p.source==='GLOBAL'||isRosette(p.key)?{[p.key]:p.qty}:{}};}
+ const line=e.lines.find(l=>l.id===p.lineId);if(!line)throw new BadRequestException('Categoría inválida');
+ if(!applicable(line).some(f=>p.flags[f])||Object.keys(p.flags).some(f=>p.flags[f as keyof Flags]&&!applicable(line).includes(f as keyof Flags)))throw new BadRequestException('Selecciona componentes aplicables');
+ const total=coverage(line,p.flags,p.qty);
+ if(p.source==='GLOBAL')return {...base,lineId:line.id,line,flags:p.flags,coverage:total,debits:{[assemblyKey(line,p.flags)]:p.qty}};
+ const {transfers,left}=p.useLoose?consumeLoose(e.entries,total):{transfers:[],left:total};
+ e.entries=e.entries.filter(x=>x.qty>0);
+ const debits:Counts={};for(const [k,v] of Object.entries(left))if(isRosette(k)&&v)debits[k]=v;
+ add(debits,debitSum(transfers));
+ return {...base,lineId:line.id,line,flags:p.flags,coverage:total,debits,transfers};
+}
+function undoEntry(e:Event,id:string){
+ const old=e.entries.find(x=>x.id===id);if(!old||old.recovered)throw new NotFoundException('Registro no encontrado o recuperado');
+ e.entries=e.entries.filter(x=>x.id!==id);
+ if(old.transfers)for(const t of old.transfers)e.entries.push({...t,invalidated:old.invalidated});
+ return old;
+}
+function signedChallenge(e:Event,a:Actor,stage:number){
+ const payload=[e.id,e.revision,a.uid,stage,Math.floor(Date.now()/1000)+300].join('|');
+ return Buffer.from(payload).toString('base64url')+'.'+createHmac('sha256',challengeSecret).update(payload).digest('base64url');
+}
+function validChallenge(token:string|undefined,e:Event,a:Actor,stage:number){
+ try{const [b,signature]=token!.split('.');const text=Buffer.from(b,'base64url').toString();const expected=createHmac('sha256',challengeSecret).update(text).digest();const actual=Buffer.from(signature,'base64url');if(actual.length!==expected.length||!timingSafeEqual(actual,expected))return false;
+ const [id,rev,uid,s,deadline]=text.split('|');return id===e.id&&Number(rev)===e.revision&&uid===a.uid&&Number(s)===stage&&Number(deadline)>Date.now()/1000;
+ }catch{return false;}
+}
+@Injectable()
+export class ProductionService{
+ constructor(@Inject(UOW) private unit:UnitOfWork,@Inject(EVENTS) private repo:EventRepository,@Inject(STOCK_MOVEMENT) private stock:StockMovementPort){}
+ async list(){
+  const r=await this.repo.list();return r.map(e=>{const v=view(e);return {id:e.id,name:e.name,type:e.type,state:e.state,updated_at:e.updated_at,qty:e.lines.reduce((n,l)=>n+l.qty,0),done:v.categories.reduce((n,l)=>n+Math.min(l.done,l.required),0),completion:e.completion};});
+ }
+ async get(id:string){const r=await this.repo.find(id);if(!r)throw new NotFoundException('Evento no encontrado');return view(r);}
+ async create(a:Actor,p:EventPayload){
+  return this.unit.run(async c=>{await checkActor(c,a);const e:Event={id:randomUUID(),name:p.name,type:p.type,observations:p.observations,lines:p.lines,state:'PENDIENTE',entries:[],completion:null,revision:1,updated_at:new Date().toISOString()};
+   await this.repo.create(c,e);
+   await audit(c,a,'EVENTOS','CREO',e.name,{eventId:e.id,lines:e.lines});return view(e);});
+ }
+ async edit(a:Actor,id:string,p:EventPayload){
+  return this.unit.run(async c=>{const e=await lock(this.repo,c,id,a);if(p.revision!==e.revision)throw new ConflictException("El evento cambió desde que abriste la edición. Cierra y vuelve a abrir para revisar.");const before={name:e.name,type:e.type,observations:e.observations,lines:e.lines};const invalidated:Entry[]=[];
+   for(const x of e.entries.filter(active)){
+    if(x.lineId&&x.flags){const l=p.lines.find(l=>l.id===x.lineId);if(!l||stable(coverage(l,x.flags,x.qty))!==stable(x.coverage)){invalidated.push(x);}}
+    else if(x.key&&!Object.keys(summary(p.lines,[]).required).includes(x.key))invalidated.push(x);
+   }
+   if(invalidated.length&&!p.confirmChanges)throw new ConflictException('El cambio invalida '+invalidated.length+' lote(s)/insumos existentes. Confirma para excluirlos del avance; podrás recuperarlos al stock.');
+   invalidated.forEach(x=>x.invalidated=true);
+   e.name=p.name;e.type=p.type;e.observations=p.observations;e.lines=p.lines;
+   await audit(c,a,'EVENTOS','MODIFICO',e.name,{before,after:p,invalidated:invalidated.map(x=>x.id)});return save(this.repo,c,e);});
+ }
+ async entry(a:Actor,id:string,p:EntryPayload,oldId?:string){
+  return this.unit.run(async c=>{const e=await lock(this.repo,c,id,a);const before=debitSum(e.entries);
+   let old:Entry|undefined;if(oldId){old=undoEntry(e,oldId);if(old.invalidated)throw new ConflictException('Recupera o elimina el lote incompatible primero');}
+   if(e.entries.length>=1000)throw new ConflictException('Máximo de 1000 registros por evento; consolida lotes.');
+   const x=newEntry(e,p,a);e.entries.push(x);const change=add(before,debitSum(e.entries),-1);
+   const metadata=x.line&&x.flags?{[assemblyKey(x.line,x.flags)]:{line:x.line,flags:x.flags,label:x.line.name}}:{};
+   await this.stock.move(c,a,change,oldId?'EDICION_AVANCE':'USO_EVENTO',oldId?'Corrección del avance':'Asignación a evento',e,metadata);
+   e.state='EN_PROCESO';await audit(c,a,'AVANCE_TALLER',oldId?'MODIFICO':'CREO',e.name,{before:old,after:x});return save(this.repo,c,e);});
+ }
+ async removeEntry(a:Actor,id:string,entryId:string){
+  return this.unit.run(async c=>{const e=await lock(this.repo,c,id,a);const before=debitSum(e.entries);const old=undoEntry(e,entryId);
+   await this.stock.move(c,a,add(before,debitSum(e.entries),-1),'DEVOLUCION','Eliminación de avance',e);await audit(c,a,'AVANCE_TALLER','ELIMINO',e.name,{old});
+   return save(this.repo,c,e);});
+ }
+ async recover(a:Actor,id:string,entryId:string){
+  return this.unit.run(async c=>{const e=await lock(this.repo,c,id,a);const x=e.entries.find(x=>x.id===entryId);if(!x||!x.invalidated||x.recovered)throw new ConflictException('Solo se recupera material incompatible disponible físicamente');
+   const k=x.line&&x.flags?assemblyKey(x.line,x.flags):x.key;if(!k)throw new BadRequestException('Material inválido');
+   const meta=x.line&&x.flags?{[k]:{line:x.line,flags:x.flags,label:x.line.name}}:{};
+   await this.stock.move(c,a,{[k]:x.qty},'RECUPERACION','Material incompatible devuelto físicamente',e,meta);
+   x.recovered=true;x.debits={};x.transfers=[];await audit(c,a,'AVANCE_TALLER','RECUPERO',e.name,{entryId,k,qty:x.qty});return save(this.repo,c,e);});
+ }
+ async remove(a:Actor,id:string){
+  return this.unit.run(async c=>{const e=await lock(this.repo,c,id,a);await this.stock.move(c,a,debitSum(e.entries),'DEVOLUCION','Eliminación de evento',e);await this.repo.remove(c,id);await audit(c,a,'EVENTOS','ELIMINO',e.name,{event:e});return{ok:true};});
+ }
+ async complete(a:Actor,id:string,p:Completion){
+  return this.unit.run(async c=>{const e=await lock(this.repo,c,id,a);await checkActor(c,a,['JEFE','SUPERVISOR']);const s=summary(e.lines,e.entries);
+   const missingAssembly=s.categories.filter(l=>l.missing>0);const incomplete=Object.keys(s.missing).length>0||missingAssembly.length>0;
+   if(incomplete){
+    if(p.stage===0)return{requiresConfirmation:true,stage:1,challenge:signedChallenge(e,a,1),missing:s.missing,missingAssembly};
+    if(!validChallenge(p.challenge,e,a,p.stage))throw new ConflictException('Confirmación vencida o evento modificado. Vuelve a revisar faltantes.');
+    if(p.stage===1)return{requiresConfirmation:true,stage:2,challenge:signedChallenge(e,a,2),missing:s.missing,missingAssembly};
+    if(p.stage!==2||!p.reason?.trim())throw new BadRequestException('Escribe el motivo de entrega con faltantes.');
+   }else if(p.stage!==0)throw new ConflictException('Revisa nuevamente el estado');
+   e.state='COMPLETADA';e.completion={at:new Date().toISOString(),user:a.name,incomplete,missing:s.missing,missingAssembly,reason:p.reason||''};
+   await audit(c,a,'EVENTOS','COMPLETO',e.name,e.completion);return save(this.repo,c,e);});
+ }
+ async reopen(a:Actor,id:string){
+  return this.unit.run(async c=>{const e=await lock(this.repo,c,id,a,true);await checkActor(c,a,['SUPERVISOR']);if(e.state!=='COMPLETADA')throw new ConflictException('El evento no está completado');const old=e.completion;
+   e.state='EN_PROCESO';e.completion=null;await audit(c,a,'EVENTOS','REABRIO',e.name,{previousCompletion:old});return save(this.repo,c,e);});
+ }
+}

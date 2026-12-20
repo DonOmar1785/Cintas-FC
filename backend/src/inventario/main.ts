@@ -1,0 +1,10 @@
+import {bootstrap} from '../shared/infrastructure/bootstrap';
+import {InventoryController} from './infrastructure/controller';
+import {InventoryService} from './application/inventory';
+import {UOW} from '../shared/application/ports';
+import {pgUnitOfWork} from '../shared/infrastructure/db';
+import {INVENTORY} from './application/ports/repository';
+import {PgInventoryRepository} from './infrastructure/repository';
+import {STOCK_MOVEMENT} from './application/ports/movement';
+import {PgStockMovement} from './infrastructure/movements';
+bootstrap('inventory',3003,InventoryController,[InventoryService,{provide:UOW,useValue:pgUnitOfWork},{provide:INVENTORY,useClass:PgInventoryRepository},{provide:STOCK_MOVEMENT,useClass:PgStockMovement}]).catch(e=>{console.error(e.message);process.exit(1);});

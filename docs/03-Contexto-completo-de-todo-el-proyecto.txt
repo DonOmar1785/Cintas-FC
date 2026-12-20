@@ -1,0 +1,65 @@
+Quiero crear una pagina web que sirva para inventariar y scar cuentas, no de dinero, sino de inventario
+
+En primer voy a dar contexto de llo que se hace en el trabajo, es una empresa llamada cintas fc, su foco es crear premiaciones para ganado y caballo, lo que se necesita tener es un registro de las ferias que se tienen que hacer y las que ya se hicieron, las ferias pueden ser tambien festivales u otra cosa diferente, pero en promedio siempre es asi una feria tiene
+
+azules(primer puesto) 50
+rojas(segundo puesto) 45
+Amarillas(tercer puesto) 40
+verdes(cuarto puesto)35
+blancas(quinto puesto)30
+de azules hasta verdes van 8 finalistas de cada color
+Moradas asnales 2
+Tricolor asnales 2
+Moradas campeonatos 12
+Pecheras tricolor 16
+
+cada estrella esta compuesta de 4 moños blancos y 4 moños del respectivo color, a excepcion de las tricolor asnales y pecheras tricolor, esas llevan 4 moños azules y 4 moños rojos y las de quinto puesto van 4 de blanco y 4 de morado(Como las moradas)
+
+tanto las finalistas, las moradas campeonatos y las pecheras tricolor, llevan moños delgaditos, es decir si lleva 4 moños blancos y 4 moños verdes, tambien debe llevar 4 moños blancos delgaditos y 4 moños verdes delgaditos, lo mismo con cada estres y color respectivamente, solo estas 3 categorias(tanto las finalistas, las moradas campeonatos y las pecheras tricolor)
+
+cada estrella debe llevar un centro de 25 cm ancho y dos lados del respectivo color de la estrella, en caso de lals tricolor, es un centro azul de 25, un lado amarillo y otro rojo.
+
+el software debe especificar en el inventario si el centro va blanco o del color
+
+los festivales son de la siguiente forma por predeterminado:
+az 30
+ro 25
+am 20
+ve 15
+bl 10
+Finalistas solo del azul al rojo, 8 finalistas
+moA 2
+TriA 2
+MoC 12
+PeTri 16
+
+En estos festivales los unicos que llevan estrella, son las finalistas las moA, las TriA, las MoC, PeTri, igual que en las otras centro de 25 cm y dos lados del color respectivo, el centro ya sea blanco o del color, de az a bl, se hacen centros de 30 cm y dos lados por cada centro, del color respectivo
+
+Hay varios factores a tener en cuenta, las estrellas pueden ser de muchos tamaños, pero el software debe dar la opcion de personalizar tamaño y dar estos tres predeterminados para escoger,carton de 10 carton de 11 y carton de 13. En los festivales todas se hacen en carton de 10 un solo lujo(sin los moños delgaditos), exceptuando as moC y las PeTri, esas se pueden hacer tanto en carton de 11 dbl(doble lujo) o carton de 13 dbl
+
+las ferias las estrellas de los puestos son de carton de 11, las finalistas carton de 13 dbl, las moa y las triA son en carton de 11, las moC y las PeTri, esas se pueden hacer tanto en carton de 11 dbl(doble lujo) o carton de 13 dbl
+
+las estrellas llevan roseta y boton, las rosetas puden se rpisado corriente o americana,(casi siempre corriente para festivales y americana para ferias), cada roseta debe ser del color respectivo, en las tricolor es amarilla
+
+cada estrella lleva tiras de 70 del color respectivo, las tricolor tanto asnales como pecheras, llevan tiras de 70 amarillass. en algunos casos las finalista, las moC y las peTri llevan espuma en vez de tiras de 70
+
+Necesito que el software sea capaz tanto de sacar cuentas de cuantos moños de cada color se necesitan(Separar los delgaditos de los normales), cuantos centros y de que color(dependiendo si se especifica antes si es del color o blanco), cuantas rosetas y de que color se necesitan, cuantas tiras de 70, cuantos cartones se necesitan y de que tamaño(cada estrella debe llevar una tapa del mismo carton en el que se hizo). Todo esto el software lo debe calcular realizando las preguntas correspondientes al momento de que los usuarios creen una feria o festival. Tambien aparte de crear festival o feria, debe haber otra opcion donde permita poner cualquier color, cualquier cantidad, si lleva estrellas o no, de que tamaño son los centro, si lleva lados, si lleva tiras, en caso de quen haya algo especial y de esos valores tambien sacar las cuentas, al final del inventario de cada feria debe haber una mini descripcion diciendo, algo como, "centros de 25 cm blancos, tiras de 70 excepto(bla bla bla), roseta ameriacana, ..." con toda la descripcion final y obviamente tambien la cuenta de cada cosa que te pedi,
+
+el software debe dar la opcion de poder restarle cosas  a las creaciones es decir, tenemos una feria en existencia que toca hacer desde 0, ejemplo, necesitmaos 50 estrellas de primer puesto, pero en el taller hay 20 estrellas, 10 solo estrella, 5 con roseta y 5 ccon tiras de abajo, entonces se debe descontar y eso y hacer un inventario aparte o al lado con lo que se tenga que hacer y el inventario, es decir, tres "inventarios" la cantidad de cosas que se deben entregar, las cantidad de cosas que hay en el taller(tambien hay casos donde no hay nada al incio), y lo que hay que hacer). Esto tanto para estrellas, rosetas , centros, lados y todo lo mencionado
+
+el software en todo momento debe tener las opciones de eliminar feria, modificar feria(incluso las predetermindas), agregar cosas al inventario que haya, por si se hace algo, otra persona llegue a un turno diferente sepa lo que se hizo y no tenga que preguntar, agregar feria. Todos los usuarios deben tener esta opcion
+
+Debe haber un inventario en una opcion aparte, donde diga inventario rosetas poder agregar colores pero tener de base los predeterminados que ya mencione, este inventario conforme que en las ferias se marque que hay rosetas, se debe ir descontando, debe estar el inventario separado en dos, corrientes y americanas, abajo debe haber un registro de para que feria se uso y cuantas se descontaron y que usuario con que nombre las uso y que usuario agrego rosetas en eeste inventario
+
+ahora hay dos roles aparte de empleados
+
+el rol mas alto en el software va a ser el de supervisor(el mio) yo tengo el mismo menu que los empleados, pero tambien una vista de que modifica cada uno, quien agrego o elimino x elemento, tambien puedo aceptar o no usuarios al software, eliminar personas, toda la gestion de usuarios y registros
+
+el jefe, esa persona tambien podra ver que modifica cada persona, un changelock y ya no mas.
+
+el registro a excepcion del supervisor, debe ser asi, se crea la cuenta, y solicita entrar como empleado, a mi me llega la informacion en mi menu de supervisor y decido si aceptarlo o no. yo debo tener la opcion de subir a alguien de rango y agregarlo a jefe, ese es el unico y maximo rango que s e podra subir a alguien
+
+debe estar conectado a una base de datos gratuita, manejarse por el servicio firebaseauthentication, no puede ser monolitico, debe ser a servicios, manejar arquitectura hexagonal y mantener la metodologia scrum
+
+debe estar mas enfocado hacia moviles, con una interfaz sumamente intuitiva, botones faciles de entender y menu intuitivo
+

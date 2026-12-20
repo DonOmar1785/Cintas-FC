@@ -1,0 +1,144 @@
+# Cintas FC | Premiaciones
+
+Sistema web mobile-first de producción e inventario. Primera entrega del código fuente:
+eventos, cálculos de materiales, lotes, stock global, rosetas, Kardex, autenticación, permisos y auditoría.
+Incluye el logotipo oficial suministrado por Cintas FC. No incluye credenciales ni datos reales.
+
+## 1. Abrir desde Visual Studio Code (Windows)
+
+1. Descomprime el ZIP. Abre **la carpeta Cintas-FC**, no solo frontend.
+2. Instala Node.js 22 LTS (22.12 o posterior) o 24 LTS y Git. Docker Desktop es opcional.
+3. En VS Code abre Terminal > Nueva terminal. Ejecuta desde la raíz:
+
+```powershell
+node -v
+npm -v
+npm ci
+Copy-Item backend/.env.example backend/.env
+Copy-Item frontend/.env.example frontend/.env
+```
+
+No ejecutes aún `npm run dev`: primero debes configurar Firebase y PostgreSQL.
+El archivo ZIP no contiene node_modules; npm ci instala las dependencias desde package-lock.json.
+
+## 2. Firebase Authentication
+
+1. En https://console.firebase.google.com crea tu proyecto Cintas FC.
+2. Agrega una aplicación **Web**. Copia apiKey, authDomain, projectId y appId a `frontend/.env`, en sus variables VITE_FIREBASE_*. La configuración web identifica el proyecto y no es la clave privada.
+3. En Authentication > Sign-in method, habilita Correo electrónico/contraseña.
+4. Configura dominios autorizados: localhost (para desarrollo) y el dominio HTTPS real cuando publiques. Configura la política de contraseñas del proveedor para exigir al menos 12 caracteres; el endpoint de registro también lo exige.
+5. En configuración del proyecto > Cuentas de servicio, genera una clave privada de Firebase Admin y guárdala **fuera del proyecto**, en una ubicación a la que solo tú tengas acceso. Nunca la compartas ni la subas a GitHub.
+6. En `backend/.env`, coloca FIREBASE_PROJECT_ID y GOOGLE_APPLICATION_CREDENTIALS con la ruta absoluta al JSON (en Windows, usa barras / y comillas si hay espacios), por ejemplo:
+   `GOOGLE_APPLICATION_CREDENTIALS="C:/Users/TuUsuario/privado/firebase-service-account.json"`.
+7. Activa las protecciones y cuotas disponibles en tu plan contra abuso de Firebase Auth. El endpoint público de solicitud del backend está limitado a 5 intentos por IP cada 10 minutos por instancia, pero no controla globalmente las llamadas directas al proveedor de autenticación. Una cuenta creada directamente en Firebase no obtiene un perfil ni permisos operativos.
+
+## 3. PostgreSQL en Supabase (recomendado)
+
+1. En https://supabase.com crea un proyecto. Guarda la contraseña de la base.
+2. Abre Connect y copia la cadena de conexión PostgreSQL del **Session pooler** si tu red no admite IPv6 directo. Ajusta la contraseña y codifica caracteres especiales de la contraseña dentro de la URL.
+3. En `backend/.env` configura DATABASE_URL y DATABASE_SSL=true. Si necesitas un certificado CA específico, configura DATABASE_CA con su PEM escapado. No desactives la validación de certificados en producción.
+4. Desde la raíz:
+
+```powershell
+npm run db:migrate
+```
+
+El script aplica database/001_init.sql. No pegues contraseñas en SQL ni uses el anon/service_role key en el cliente. No expongas los esquemas identidad, produccion ni inventario por la Data API de Supabase. El proyecto usa PostgreSQL mediante el backend, no el SDK de Supabase desde el navegador. Revisa las condiciones y cuotas del plan gratuito antes de cargar datos reales.
+
+### Alternativa: PostgreSQL local con Docker
+
+Solo para desarrollo. Copia el archivo raíz y cambia POSTGRES_PASSWORD:
+
+```powershell
+Copy-Item .env.example .env
+docker compose up -d postgres
+```
+
+Actualiza DATABASE_URL de backend/.env con **la misma contraseña**. DATABASE_SSL=false únicamente en local. Ejecuta npm run db:migrate. La base queda enlazada a 127.0.0.1.
+
+## 4. Ejecutar y crear el primer supervisor
+
+```powershell
+npm run dev
+```
+
+Se inician tres procesos NestJS y el sitio React:
+
+- Frontend: http://127.0.0.1:5173
+- Identidad y auditoría: 127.0.0.1:3001
+- Producción y eventos: 127.0.0.1:3002
+- Inventario general y rosetas: 127.0.0.1:3003
+
+Vite redirige /api/ al servicio correspondiente. Los puertos internos no se abren a la red. Abre la dirección del frontend en tu navegador.
+Desde la página crea tu cuenta con tu nombre y correo, o crea una cuenta manualmente en Firebase Authentication. Verifica el correo con el enlace recibido. Aunque el estado sea pendiente, en VS Code abre otra terminal y escribe en backend/.env:
+
+```dotenv
+SUPERVISOR_EMAIL=tu-correo@ejemplo.com
+SUPERVISOR_NAME=Omar Esteban Hernández Gil
+```
+
+Ejecuta:
+
+```powershell
+npm run seed:supervisor
+```
+
+Cierra sesión y vuelve a iniciar sesión. El seed solo permite un supervisor inicial; no hay endpoint que permita asignar ese rol. En el módulo Equipo, podrás aprobar solicitudes verificadas, subir empleados a jefe y revocar accesos.
+
+## 5. Usar la aplicación
+
+- **Eventos**: pulsa Nuevo evento; selecciona feria, festival o personalizado. La creación por defecto calcula las cantidades del taller. Revisa/expande cada ítem para personalizar dimensiones y componentes.
+- **Por hacer**: revisa requeridos menos materiales registrados, con excedentes visibles.
+- **En taller**: registra lotes indicando los componentes que ya están colocados. Usa los atajos o selecciona cualquier combinación válida. Registra también materiales sueltos. Si colocas insumos ya registrados, activa el traslado para evitar duplicar su consumo.
+- **Inventario general**: registra tanto materias sueltas como piezas ensambladas con sus características exactas. Al registrar un lote en un evento, selecciona Tomar del inventario general para descontarlo. Si estás fabricando una pieza a partir del stock global, en el registro de ensamble marca Fabricar con insumos del inventario. En otros casos el registro de taller significa que el elemento ya está disponible físicamente en el evento; no inventa una salida del stock general.
+- **Rosetas**: descuenta automáticamente las asignaciones (incluidas las sueltas), permite saldos negativos y muestra el Kardex. Las correcciones revierten la diferencia de stock. Los faltantes se atribuyen de manera estimada a eventos activos según asignaciones netas recientes, con saldo sin evento cuando corresponda.
+- **Cambios de configuración**: editar dimensiones o colores incompatibles exige confirmación. Los registros incompatibles dejan de cubrir la entrega, pero conservan el historial. Recuperar devuelve al inventario general una pieza físicamente disponible usando su configuración original. Eliminar un registro se entiende como corrección de la asignación y revierte el stock asignado.
+- **Completar**: jefe o supervisor; si faltan materiales o ensamblajes, dos confirmaciones y motivo obligatorio. Se conserva una instantánea de los faltantes. Solo el supervisor puede reabrir y queda evidencia histórica.
+- **Historial**: jefe y supervisor pueden consultar los cambios. Las entradas de auditoría y Kardex tienen triggers que impiden UPDATE/DELETE desde la aplicación.
+- **PWA**: en un despliegue HTTPS, el navegador puede ofrecer instalación. El modo offline no está implementado: los inventarios requieren conexión para evitar cambios sin sincronizar.
+
+## 6. Pruebas y compilación
+
+```powershell
+npm test
+npm run build
+```
+
+La prueba de integración requiere una base **desechable y exclusiva para pruebas** denominada cintas_test, no la producción:
+
+```powershell
+$env:TEST_DATABASE_URL = "postgresql://usuario:clave@127.0.0.1:5432/cintas_test"
+npm run test:integration
+```
+
+Las pruebas de dominio validan totales, excepciones, espuma, componentes y sobrantes. La integración utiliza PostgreSQL real y simula la verificación de Firebase solo en el proceso de pruebas; comprueba transacciones, concurrencia, restauración, finalización y permisos HTTP sin utilizar credenciales reales.
+
+## 7. Arquitectura y despliegue
+
+Frontend React/Vite/TypeScript/Tailwind, separado de tres aplicaciones NestJS que se ejecutan independientemente, con dominios, casos de uso, puertos de salida e implementaciones PostgreSQL/Firebase.
+
+```
+frontend/       UI y cliente REST
+backend/src/
+  identidad-auditoria/   identidad, solicitudes, roles, historial
+  produccion-eventos/    eventos, dominio de fórmulas, triple inventario
+  inventario/            saldos, ensambles, Kardex
+  shared/                unidad de trabajo, autenticación y auditoría transversal
+database/       scripts SQL
+docs/           especificación, decisiones y backlog
+deploy/         ejemplo proxy HTTPS
+```
+
+**Decisión transaccional:** los tres procesos comparten una base PostgreSQL con esquemas separados. La producción llama al puerto de movimientos mediante el adaptador PostgreSQL dentro de la misma unidad de trabajo. No se comunica por HTTP para descontar y devolver stock; de otro modo los commits separados permitirían descuadres. Es una arquitectura de servicios con persistencia transaccional compartida, no microservicios con DB físicamente independientes. No necesita broker para funcionar.
+
+Compila con npm run build. En producción cada proceso se puede iniciar por separado desde la raíz: npm run start:identity -w backend, npm run start:production -w backend, npm run start:inventory -w backend. Servir frontend/dist mediante proxy HTTPS con fallback de SPA y enrutar /api/identity, /api/production y /api/inventory a los procesos. deploy/nginx.example.conf es una plantilla que requiere dominio/certificados configurados. Mantén los servicios detrás del proxy o una red privada; revisa el plan de hosting que elijas y sus precios actuales. Para confirmar entregas excepcionales la instancia de producción firma un desafío de cinco minutos, ligado a usuario y revisión del evento; inicialmente usa una instancia. Antes de escalar a varias instancias, usa secreto distribuido persistente y rate limits compartidos.
+
+## 8. Seguridad y pendientes de puesta en producción
+
+- Firebase Admin valida JWT firmado, expiración y revocación; se consulta rol/estado de DB en cada endpoint operativo y se exige correo verificado.
+- Backend deniega por defecto. Solo salud y solicitud de registro son públicos; /me requiere token. Las rutas y botones del frontend son una segunda capa de UX, no la autorización real.
+- Validación Zod de cuerpos, límites de tamaño y cantidad, SQL parametrizado, rate limiting, CORS acotado, Helmet y respuestas API no-store.
+- En producción: TLS hacia PostgreSQL y HTTPS al navegador; Firebase real (sin emulador). Configura firewall/proxy en infraestructura, backups, MFA/seguridad de la cuenta administrativa, restricciones de proveedor y alertas. El rate limit de aplicación es por instancia; endurece el perímetro con un limitador persistente/gateway y revisa acceso DB de mínimo privilegio. No otorgues acceso directo al esquema al navegador.
+- Los registros no incluyen contraseñas. El seed opera con credenciales locales. El supervisor no puede autoeliminarse ni asignar nuevos supervisores desde el sistema.
+- **Antes de usar datos reales:** probar Firebase real, correo, aprobación y despliegue HTTPS con tus propios proyectos y realizar una revisión de seguridad; no se ha realizado pentest ni auditoría externa. No hay promesa de seguridad absoluta.
+- Ver docs/DECISIONES.md para alcance, limitaciones y criterios de aceptación.

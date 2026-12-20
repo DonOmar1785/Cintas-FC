@@ -1,11 +1,7 @@
-# Verificación de la entrega
+# Verificación de actualización: cartones y reservas
 
-En la preparación de este ZIP se ejecutó:
-
-- Instalación de las dependencias bloqueadas por npm.
-- Compilación TypeScript de los tres servicios NestJS: correcta.
-- Compilación TypeScript y build de Vite del frontend: correcta.
-- Siete pruebas unitarias del dominio: todas pasaron.
-- Una prueba de integración con múltiples aserciones en PostgreSQL local de pruebas: pasó. Verificó migración, movimientos de stock, consumo de rosetas sueltas, registros concurrentes, devolución por eliminación, asignación de 20 ensambles del stock, bloqueo del empleado, invalidación de lotes y confirmaciones de entrega incompleta. Se inició el servicio NestJS y se comprobaron HTTP 401, 403 y 200 con verificación de tokens simulada únicamente en el proceso de pruebas.
-
-No se configuraron proyectos Firebase/Supabase de Cintas FC, ni se hizo un despliegue público, un pentest o una revisión completa de dependencias. La primera configuración y validación de esos servicios queda descrita en README.md.
+- `npm test`: 17 pruebas exitosas. Incluyen el cálculo diferenciado de cartones y tapas, el saldo 20 − 50 = −30, el avance directo que lo convierte en −10 y la cobertura parcial por componentes, múltiples eventos, devolución/reversión, legado y pruebas del servicio de producción con repositorios y transacciones simulados.
+- `npm run build`: TypeScript del backend y build de Vite correctos.
+- Se amplió `backend/tests/integration.ts` para verificar el nuevo saldo sobre PostgreSQL. Esta prueba de integración no se ejecutó para esta actualización porque no hay PostgreSQL de pruebas disponible en el entorno. Nunca ejecutarla sobre la base real del taller.
+- No se cambiaron los datos de Supabase, credenciales, Firebase, ni servicios reales de Render. No requiere cambios de esquema ni volver a ejecutar la migración.
+- En el despliegue, comprobar los tres servicios y el frontend con datos de prueba después de actualizar GitHub. Evitar registrar dos veces una recepción que fue directamente a un evento.

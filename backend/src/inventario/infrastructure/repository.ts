@@ -4,9 +4,12 @@ import {Transaction} from '../../shared/application/ports';
 import {InventoryRepository,MovementFilters} from '../application/ports/repository';
 @Injectable()
 export class PgInventoryRepository implements InventoryRepository{
- async list(){return (await pool.query('SELECT * FROM inventario.stock ORDER BY key')).rows;}
- async allocations(){return (await pool.query(`SELECT m.key,m.event_id,e.name,(-SUM(m.delta))::bigint AS used,MAX(m.at) AS last_at
- FROM inventario.movements m JOIN produccion.events e ON m.event_id=e.id WHERE e.state<>'COMPLETADA' GROUP BY m.key,m.event_id,e.name HAVING SUM(m.delta)<0 ORDER BY last_at DESC`)).rows;}
+ async snapshot(){
+  // Una sola sentencia: stock y eventos se leen de la misma instantánea MVCC.
+  return (await pool.query(`SELECT
+    COALESCE((SELECT jsonb_agg(to_jsonb(s) ORDER BY s.key) FROM inventario.stock s),'[]'::jsonb) AS stock,
+    COALESCE((SELECT jsonb_agg(jsonb_build_object('id',e.id,'name',e.name,'lines',e.lines,'entries',e.entries) ORDER BY e.updated_at,e.id) FROM produccion.events e WHERE e.state<>'COMPLETADA'),'[]'::jsonb) AS events`)).rows[0];
+ }
  async ensure(c:Transaction,k:string){await c.query('INSERT INTO inventario.stock(key) VALUES($1) ON CONFLICT DO NOTHING',[k]);}
  async exists(c:Transaction,k:string){return !!(await c.query('SELECT key FROM inventario.stock WHERE key=$1',[k])).rowCount;}
  async history(q:MovementFilters){return (await pool.query(`SELECT * FROM inventario.movements WHERE ($1::text IS NULL OR key=$1)

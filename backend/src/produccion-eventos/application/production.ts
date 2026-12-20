@@ -39,17 +39,25 @@ function consumeLoose(entries:Entry[],need:Counts){
  }
  return {transfers,left};
 }
-function newEntry(e:Event,p:EntryPayload,a:Actor):Entry{
+// Si se corrige una entrada anterior a esta actualización, conservar el débito
+// histórico hasta la cantidad que permanezca; una ampliación directa no consume stock.
+function preserveLegacyDebit(base:Counts,old:Entry|undefined,coverage:Counts,transfers:Entry[]=[]){
+ if(!old||old.source!=='TALLER')return base;
+ const direct=add({...old.debits},debitSum(old.transfers||[]),-1);
+ const transferred=transfers.reduce((m,e)=>add(m,e.coverage),{} as Counts);
+ for(const [k,v] of Object.entries(direct))if(isRosette(k)&&v>0){const n=Math.min(v,Math.max(0,(coverage[k]||0)-(transferred[k]||0)));if(n)add(base,{[k]:n});}
+ return base;
+}
+function newEntry(e:Event,p:EntryPayload,a:Actor,old?:Entry):Entry{
  const base={id:randomUUID(),qty:p.qty,source:p.source,user:a.name,at:new Date().toISOString(),debits:{} as Counts,coverage:{} as Counts};
- if(p.mode==='LOOSE'){return {...base,key:p.key,coverage:{[p.key]:p.qty},debits:p.source==='GLOBAL'||isRosette(p.key)?{[p.key]:p.qty}:{}};}
+ if(p.mode==='LOOSE'){const counts={[p.key]:p.qty};return {...base,key:p.key,coverage:counts,debits:p.source==='GLOBAL'?{...counts}:preserveLegacyDebit({},old,counts)};}
  const line=e.lines.find(l=>l.id===p.lineId);if(!line)throw new BadRequestException('Categoría inválida');
  if(!applicable(line).some(f=>p.flags[f])||Object.keys(p.flags).some(f=>p.flags[f as keyof Flags]&&!applicable(line).includes(f as keyof Flags)))throw new BadRequestException('Selecciona componentes aplicables');
  const total=coverage(line,p.flags,p.qty);
  if(p.source==='GLOBAL')return {...base,lineId:line.id,line,flags:p.flags,coverage:total,debits:{[assemblyKey(line,p.flags)]:p.qty}};
- const {transfers,left}=p.useLoose?consumeLoose(e.entries,total):{transfers:[],left:total};
+ const {transfers}=p.useLoose?consumeLoose(e.entries,total):{transfers:[]};
  e.entries=e.entries.filter(x=>x.qty>0);
- const debits:Counts={};for(const [k,v] of Object.entries(left))if(isRosette(k)&&v)debits[k]=v;
- add(debits,debitSum(transfers));
+ const debits=preserveLegacyDebit(debitSum(transfers),old,total,transfers);
  return {...base,lineId:line.id,line,flags:p.flags,coverage:total,debits,transfers};
 }
 function undoEntry(e:Event,id:string){
@@ -94,7 +102,7 @@ export class ProductionService{
   return this.unit.run(async c=>{const e=await lock(this.repo,c,id,a);const before=debitSum(e.entries);
    let old:Entry|undefined;if(oldId){old=undoEntry(e,oldId);if(old.invalidated)throw new ConflictException('Recupera o elimina el lote incompatible primero');}
    if(e.entries.length>=1000)throw new ConflictException('Máximo de 1000 registros por evento; consolida lotes.');
-   const x=newEntry(e,p,a);e.entries.push(x);const change=add(before,debitSum(e.entries),-1);
+   const x=newEntry(e,p,a,old);e.entries.push(x);const change=add(before,debitSum(e.entries),-1);
    const metadata=x.line&&x.flags?{[assemblyKey(x.line,x.flags)]:{line:x.line,flags:x.flags,label:x.line.name}}:{};
    await this.stock.move(c,a,change,oldId?'EDICION_AVANCE':'USO_EVENTO',oldId?'Corrección del avance':'Asignación a evento',e,metadata);
    e.state='EN_PROCESO';await audit(c,a,'AVANCE_TALLER',oldId?'MODIFICO':'CREO',e.name,{before:old,after:x});return save(this.repo,c,e);});

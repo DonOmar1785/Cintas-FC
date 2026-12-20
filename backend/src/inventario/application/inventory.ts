@@ -4,14 +4,11 @@ import {UOW,UnitOfWork} from '../../shared/application/ports';
 import {INVENTORY,InventoryRepository,MovementFilters} from './ports/repository';
 import {Counts,Line,Flags,assemblyKey,coverage,applicable,add,key,isRosette} from '../../produccion-eventos/domain/materials';
 import {STOCK_MOVEMENT,StockMovementPort} from './ports/movement';
+import {availability} from '../domain/stock';
 @Injectable()
 export class InventoryService{
  constructor(@Inject(UOW) private unit:UnitOfWork,@Inject(INVENTORY) private repo:InventoryRepository,@Inject(STOCK_MOVEMENT) private stock:StockMovementPort){}
- async list(){
-  const r=await this.repo.list(),allocations=await this.repo.allocations();
-  return r.map(s=>{let remaining=Math.max(0,-Number(s.balance));const deficits=[];if(remaining&&isRosette(s.key))for(const a of allocations.filter(a=>a.key===s.key)){const quantity=Math.min(remaining,Number(a.used));if(quantity){deficits.push({eventId:a.event_id,name:a.name,quantity,used:Number(a.used)});remaining-=quantity;}}
-   return {...s,balance:Number(s.balance),deficits,unassignedDeficit:remaining};});
- }
+ async list(){const {stock,events}=await this.repo.snapshot();return availability(stock,events);}
  async adjustment(a:Actor,k:string,delta:number,note:string){
   return this.unit.run(async c=>{await checkActor(c,a);await this.stock.move(c,a,{[k]:delta},delta>0?'INGRESO_MANUAL':'AJUSTE_MANUAL',note);await audit(c,a,isRosette(k)?'INVENTARIO_ROSETAS':'INVENTARIO_GENERAL','AJUSTO',k,{delta,note});return {ok:true};});
  }

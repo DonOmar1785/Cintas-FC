@@ -66,13 +66,13 @@ export function description(lines:Line[],obs=''){
  return [
  'Centros: '+unique(active.filter(l=>l.center).map(l=>l.centerCm+' cm '+l.centerColor)),
  'Rosetas: '+unique(active.filter(l=>l.rosette!=='NINGUNA').map(l=>l.rosette.toLowerCase()+' '+l.rosetteColor)),
- 'Cartón y tapa: '+unique(active.filter(l=>l.star).map(l=>l.cardboard+(l.double?' doble lujo':' un lujo'))),
+ 'Cartón y tapa: '+unique(active.filter(l=>l.star).map(l=>l.name+': '+l.cardboard+(l.double?' doble lujo':' un lujo'))),
  'Doble lujo: '+unique(active.filter(l=>l.double).map(l=>l.name)),
  'Tiras superiores: '+unique(active.filter(l=>l.star).map(l=>l.name+': '+(l.top==='TIRAS'?'70 (par)':l.top==='ESPUMA'?'espuma':'sin tiras'))),
  obs.trim()?'Observaciones: '+obs.trim():''
  ].filter(Boolean).join('. ')+'.';
 }
-export type PresetOptions={center:'BLANCO'|'COLOR';rosette:Exclude<Rosette,'NINGUNA'>;champCard:number;foamFinal:boolean;foamChamp:boolean;foamPe:boolean};
+export type PresetOptions={center:'BLANCO'|'COLOR';rosette:Exclude<Rosette,'NINGUNA'>;champCard:number;peCard:number;foamFinal:boolean;foamChamp:boolean;foamPe:boolean};
 export function preset(type:EventType,opt:PresetOptions):Line[]{
  if(type==='PERSONALIZADO')return [];
  const fair=type==='FERIA',res:Line[]=[];
@@ -86,6 +86,6 @@ export function preset(type:EventType,opt:PresetOptions):Line[]{
  make('Moradas Asnales',2,'morado',true,fair?11:10,false);
  make('Tricolor Asnales',2,'tricolor',true,fair?11:10,false,'TRICOLOR');
  make('Moradas Campeonatos',12,'morado',true,opt.champCard,true,'NORMAL',opt.foamChamp);
- make('Pecheras Tricolor',16,'tricolor',true,opt.champCard,true,'TRICOLOR',opt.foamPe);
+ make('Pecheras Tricolor',16,'tricolor',true,opt.peCard,true,'TRICOLOR',opt.foamPe);
  return res;
 }

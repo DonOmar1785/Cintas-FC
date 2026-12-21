@@ -15,9 +15,14 @@
 - El evento conserva un documento de líneas y lotes JSONB. Se bloquea por fila y se validan cantidades/propiedades en backend, con límite de 150 líneas y 1000 registros. Los historiales son tablas separadas append-only.
 - No se generan dinero ni contabilidad financiera.
 
+## Nueva regla de materiales y avance
+- Toda premiación lleva roseta y botón, incluso las cintas sin estrella. Las estrellas requieren por defecto un par de tiras de 70 del color correspondiente, también en festivales; se puede sustituir por una unidad genérica de espuma o de cartón con pita. Este último se cuenta como insumo superior separado de base y tapa.
+- La edición avanzada permite definir el reemplazo por ítem. En Por hacer y En taller hay una tabla por material con requerido, hecho, faltante y botón de registro directo. El avance suelto utiliza el flujo transaccional existente y se traslada al lote al ensamblar, sin duplicar cantidades.
+- Los eventos activos creados antes de la actualización se normalizan al leer y se guardan con la nueva regla al editar/registrar avance. Las rosetas ausentes toman el primer tipo válido configurado en el pedido o, si no existe, el tipo predeterminado (festival: Corriente; otros: Americana). Los lotes históricos mantienen su cobertura y débitos originales. Las entregas cerradas mantienen la regla histórica hasta que el supervisor las reabra.
+
 ## Criterios de aceptación seleccionados
 1. Feria de base: 264 premiaciones, 264 estrellas, 2.112 moños normales, 480 delgaditos, 528 lados, 264 rosetas, 264 botones.
-2. Festival: 148 premiaciones, 48 estrellas, 384 moños normales, 224 delgaditos, 100 centros de 30 cm; cero tiras de 70 por defecto.
+2. Festival: 148 premiaciones, 48 estrellas, 384 moños normales, 224 delgaditos, 100 centros de 30 cm; 48 pares de tiras de 70 por defecto, 148 rosetas y 148 botones (incluye puestos sin estrella).
 3. Un lote de 20 estrellas tomado del stock reduce exactamente 20 unidades del ensamble con la misma configuración.
 4. Registrar rosetas sueltas y trasladarlas a un ensamble no genera un segundo descuento.
 5. Dos registros concurrentes no pierden cambios; la operación de inventario queda en la misma transacción. La auditoría y los movimientos se escriben antes del commit.

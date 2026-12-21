@@ -5,13 +5,16 @@ import {Actor,audit,checkActor} from '../../shared/application/security';
 import {UOW,UnitOfWork,Transaction} from '../../shared/application/ports';
 import {EVENTS,EventRepository,Event} from './ports/repository';
 import {STOCK_MOVEMENT,StockMovementPort} from '../../inventario/application/ports/movement';
-import {Line,Entry,Counts,Flags,EventType,summary,description,coverage,stable,applicable,assemblyKey,add,isRosette} from '../domain/materials';
+import {Line,Entry,Counts,Flags,EventType,summary,description,coverage,stable,applicable,assemblyKey,add,isRosette,eventLines,key} from '../domain/materials';
 import {entrySchema,eventSchema,completionSchema} from './validation';
 type EventPayload=z.infer<typeof eventSchema>;
 type EntryPayload=z.infer<typeof entrySchema>;
 type Completion=z.infer<typeof completionSchema>;
 const challengeSecret=randomBytes(32);
-const view=(e:Event)=>({...e,...summary(e.lines,e.entries),description:description(e.lines,e.observations)});
+const view=(e:Event)=>{
+ const historical=e.state==='COMPLETADA',lines=historical?e.lines:eventLines(e.lines,e.type);
+ return {...e,lines,...summary(lines,e.entries,historical),description:description(lines,e.observations,historical)};
+};
 const active=(e:Entry)=>!e.invalidated&&!e.recovered;
 function debitSum(entries:Entry[]){return entries.reduce((m,e)=>add(m,e.debits),{} as Counts);}
 async function lock(repo:EventRepository,c:Transaction,id:string,a:Actor,allowCompleted=false){
@@ -19,6 +22,7 @@ async function lock(repo:EventRepository,c:Transaction,id:string,a:Actor,allowCo
  const e=await repo.lock(c,id);
  if(!e)throw new NotFoundException('Evento no encontrado');
  if(!allowCompleted&&e.state==='COMPLETADA')throw new ForbiddenException('Evento completado. El supervisor debe reabrirlo.');
+ if(e.state!=='COMPLETADA')e.lines=eventLines(e.lines,e.type);
  return e;
 }
 async function save(repo:EventRepository,c:Transaction,e:Event){
@@ -83,19 +87,19 @@ export class ProductionService{
  }
  async get(id:string){const r=await this.repo.find(id);if(!r)throw new NotFoundException('Evento no encontrado');return view(r);}
  async create(a:Actor,p:EventPayload){
-  return this.unit.run(async c=>{await checkActor(c,a);const e:Event={id:randomUUID(),name:p.name,type:p.type,observations:p.observations,lines:p.lines,state:'PENDIENTE',entries:[],completion:null,revision:1,updated_at:new Date().toISOString()};
+  return this.unit.run(async c=>{await checkActor(c,a);const e:Event={id:randomUUID(),name:p.name,type:p.type,observations:p.observations,lines:eventLines(p.lines,p.type),state:'PENDIENTE',entries:[],completion:null,revision:1,updated_at:new Date().toISOString()};
    await this.repo.create(c,e);
    await audit(c,a,'EVENTOS','CREO',e.name,{eventId:e.id,lines:e.lines});return view(e);});
  }
  async edit(a:Actor,id:string,p:EventPayload){
-  return this.unit.run(async c=>{const e=await lock(this.repo,c,id,a);if(p.revision!==e.revision)throw new ConflictException("El evento cambió desde que abriste la edición. Cierra y vuelve a abrir para revisar.");const before={name:e.name,type:e.type,observations:e.observations,lines:e.lines};const invalidated:Entry[]=[];
+  return this.unit.run(async c=>{const e=await lock(this.repo,c,id,a);if(p.revision!==e.revision)throw new ConflictException("El evento cambió desde que abriste la edición. Cierra y vuelve a abrir para revisar.");const before={name:e.name,type:e.type,observations:e.observations,lines:e.lines};const invalidated:Entry[]=[];const nextLines=eventLines(p.lines,p.type);
    for(const x of e.entries.filter(active)){
-    if(x.lineId&&x.flags){const l=p.lines.find(l=>l.id===x.lineId);if(!l||stable(coverage(l,x.flags,x.qty))!==stable(x.coverage)){invalidated.push(x);}}
-    else if(x.key&&!Object.keys(summary(p.lines,[]).required).includes(x.key))invalidated.push(x);
+    if(x.lineId&&x.flags){const l=nextLines.find(l=>l.id===x.lineId);if(!l||stable(coverage(l,x.flags,x.qty))!==stable(x.coverage)){invalidated.push(x);}}
+    else if(x.key&&!Object.keys(summary(nextLines,[]).required).includes(x.key))invalidated.push(x);
    }
    if(invalidated.length&&!p.confirmChanges)throw new ConflictException('El cambio invalida '+invalidated.length+' lote(s)/insumos existentes. Confirma para excluirlos del avance; podrás recuperarlos al stock.');
    invalidated.forEach(x=>x.invalidated=true);
-   e.name=p.name;e.type=p.type;e.observations=p.observations;e.lines=p.lines;
+   e.name=p.name;e.type=p.type;e.observations=p.observations;e.lines=nextLines;
    await audit(c,a,'EVENTOS','MODIFICO',e.name,{before,after:p,invalidated:invalidated.map(x=>x.id)});return save(this.repo,c,e);});
  }
  async entry(a:Actor,id:string,p:EntryPayload,oldId?:string){
@@ -114,7 +118,7 @@ export class ProductionService{
  }
  async recover(a:Actor,id:string,entryId:string){
   return this.unit.run(async c=>{const e=await lock(this.repo,c,id,a);const x=e.entries.find(x=>x.id===entryId);if(!x||!x.invalidated||x.recovered)throw new ConflictException('Solo se recupera material incompatible disponible físicamente');
-   const k=x.line&&x.flags?assemblyKey(x.line,x.flags):x.key;if(!k)throw new BadRequestException('Material inválido');
+   const k=x.line&&x.flags?key('ensamble',stable(Object.fromEntries(Object.entries(x.coverage).map(([k,n])=>[k,n/x.qty])))):x.key;if(!k)throw new BadRequestException('Material inválido');
    const meta=x.line&&x.flags?{[k]:{line:x.line,flags:x.flags,label:x.line.name}}:{};
    await this.stock.move(c,a,{[k]:x.qty},'RECUPERACION','Material incompatible devuelto físicamente',e,meta);
    x.recovered=true;x.debits={};x.transfers=[];await audit(c,a,'AVANCE_TALLER','RECUPERO',e.name,{entryId,k,qty:x.qty});return save(this.repo,c,e);});
@@ -136,6 +140,6 @@ export class ProductionService{
  }
  async reopen(a:Actor,id:string){
   return this.unit.run(async c=>{const e=await lock(this.repo,c,id,a,true);await checkActor(c,a,['SUPERVISOR']);if(e.state!=='COMPLETADA')throw new ConflictException('El evento no está completado');const old=e.completion;
-   e.state='EN_PROCESO';e.completion=null;await audit(c,a,'EVENTOS','REABRIO',e.name,{previousCompletion:old});return save(this.repo,c,e);});
+   e.state='EN_PROCESO';e.lines=eventLines(e.lines,e.type);e.completion=null;await audit(c,a,'EVENTOS','REABRIO',e.name,{previousCompletion:old});return save(this.repo,c,e);});
  }
 }

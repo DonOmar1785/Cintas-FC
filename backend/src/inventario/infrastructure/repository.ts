@@ -8,7 +8,7 @@ export class PgInventoryRepository implements InventoryRepository{
   // Una sola sentencia: stock y eventos se leen de la misma instantánea MVCC.
   return (await pool.query(`SELECT
     COALESCE((SELECT jsonb_agg(to_jsonb(s) ORDER BY s.key) FROM inventario.stock s),'[]'::jsonb) AS stock,
-    COALESCE((SELECT jsonb_agg(jsonb_build_object('id',e.id,'name',e.name,'lines',e.lines,'entries',e.entries) ORDER BY e.updated_at,e.id) FROM produccion.events e WHERE e.state<>'COMPLETADA'),'[]'::jsonb) AS events`)).rows[0];
+    COALESCE((SELECT jsonb_agg(jsonb_build_object('id',e.id,'name',e.name,'type',e.type,'lines',e.lines,'entries',e.entries) ORDER BY e.updated_at,e.id) FROM produccion.events e WHERE e.state<>'COMPLETADA'),'[]'::jsonb) AS events`)).rows[0];
  }
  async ensure(c:Transaction,k:string){await c.query('INSERT INTO inventario.stock(key) VALUES($1) ON CONFLICT DO NOTHING',[k]);}
  async exists(c:Transaction,k:string){return !!(await c.query('SELECT key FROM inventario.stock WHERE key=$1',[k])).rowCount;}

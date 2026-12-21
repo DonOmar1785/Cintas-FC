@@ -7,11 +7,11 @@ import {LineFields} from './LineFields';
 type Move={id:string;at:string;key:string;delta:string;event_name:string;username:string;action:string;note:string};
 function MaterialPicker({onChange}:{onChange:(v:string)=>void}){
  const [type,setType]=useState('mono'),[color,setColor]=useState('azul'),[size,setSize]=useState(25),[rosette,setRosette]=useState('CORRIENTE');
- useEffect(()=>{onChange(type==='centro'?key(type,size,color):type==='roseta'?key(type,rosette,color):['carton','tapa'].includes(type)?key(type,size):['boton','espuma'].includes(type)?key(type):key(type,color));},[type,color,size,rosette]);
+ useEffect(()=>{onChange(type==='centro'?key(type,size,color):type==='roseta'?key(type,rosette,color):['carton','tapa'].includes(type)?key(type,size):['boton','espuma','carton_pita'].includes(type)?key(type):key(type,color));},[type,color,size,rosette]);
  return <div className="fieldgrid"><Field label="Material"><select value={type} onChange={e=>setType(e.target.value)}>{Object.entries(MATERIAL_GROUPS).filter(([k])=>k!=='ensamble').map(([k,v])=><option value={k} key={k}>{v}</option>)}</select></Field>
  {type==='roseta'&&<Field label="Tipo"><select value={rosette} onChange={e=>setRosette(e.target.value)}><option>CORRIENTE</option><option>AMERICANA</option></select></Field>}
  {['centro','carton','tapa'].includes(type)&&<Field label="Tamaño"><input required type="number" min="1" max="300" value={size} onChange={e=>setSize(Number(e.target.value))}/></Field>}
- {!['carton','tapa','boton','espuma'].includes(type)&&<Field label="Color"><input required maxLength={40} value={color} onChange={e=>setColor(e.target.value.toLowerCase())}/></Field>}</div>;
+ {!['carton','tapa','boton','espuma','carton_pita'].includes(type)&&<Field label="Color"><input required maxLength={40} value={color} onChange={e=>setColor(e.target.value.toLowerCase())}/></Field>}</div>;
 }
 function StockModal({stock,sign,onClose,onSave}:{stock?:Stock;sign:number;onClose:()=>void;onSave:()=>void}){
  const [material,setMaterial]=useState(stock?.key||key('mono','azul')),[qty,setQty]=useState(1),[note,setNote]=useState('');const {busy,error,run}=useAction();

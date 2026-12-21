@@ -6,9 +6,9 @@ const sum=(m:Record<string,number>,t:string)=>Object.entries(m).filter(([k])=>JS
 test('Feria: 264 estrellas, 2.112 moños, 480 delgaditos, 264 bases y tapas',()=>{
  const l=preset('FERIA',opts),m=totals(l);assert.equal(l.reduce((n,l)=>n+l.qty,0),264);assert.equal(sum(m,'mono'),2112);assert.equal(sum(m,'delgadito'),480);assert.equal(m[key('carton',11)],204);assert.equal(m[key('carton',13)],60);assert.equal(sum(m,'tapa'),264);assert.equal(sum(m,'centro'),264);assert.equal(sum(m,'lado'),528);assert.equal(sum(m,'roseta'),264);assert.equal(m[key('boton')],264);assert.equal(sum(m,'tiras70'),264);
 });
-test('Festival: 148 premiaciones, 48 estrellas, 16 finalistas, cero tiras de 70',()=>{
+test('Festival: 148 premiaciones, 48 estrellas, 16 finalistas, 48 pares de tiras y 148 rosetas/botones',()=>{
  const l=preset('FESTIVAL',{...opts,rosette:'CORRIENTE'}),m=totals(l);
- assert.equal(l.reduce((n,l)=>n+l.qty,0),148);assert.equal(l.filter(l=>l.star).reduce((n,l)=>n+l.qty,0),48);assert.equal(sum(m,'mono'),384);assert.equal(sum(m,'delgadito'),224);assert.equal(m[key('centro',30,'blanco')],100);assert.equal(sum(m,'tiras70'),0);assert.equal(m[key('carton',10)],20);assert.equal(m[key('carton',13)],28);
+ assert.equal(l.reduce((n,l)=>n+l.qty,0),148);assert.equal(l.filter(l=>l.star).reduce((n,l)=>n+l.qty,0),48);assert.equal(sum(m,'mono'),384);assert.equal(sum(m,'delgadito'),224);assert.equal(m[key('centro',30,'blanco')],100);assert.equal(sum(m,'tiras70'),48);assert.equal(sum(m,'roseta'),148);assert.equal(m[key('boton')],148);assert.equal(m[key('carton',10)],20);assert.equal(m[key('carton',13)],28);
 });
 test('Quinto puesto y tricolor mantienen excepciones incluso con centro del color',()=>{
  const l=preset('FERIA',{...opts,center:'COLOR'});const fifth=coverage(l[4],allFlags(l[4]));assert.equal(fifth[key('mono','morado')],4);assert.equal(fifth[key('centro',25,'blanco')],1);assert.equal(fifth[key('lado','blanco')],2);assert.equal(fifth[key('roseta','AMERICANA','blanco')],1);

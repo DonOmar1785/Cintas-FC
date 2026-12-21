@@ -1,7 +1,7 @@
-# Verificación de actualización: cartones y reservas
-
-- `npm test`: 17 pruebas exitosas. Incluyen el cálculo diferenciado de cartones y tapas, el saldo 20 − 50 = −30, el avance directo que lo convierte en −10 y la cobertura parcial por componentes, múltiples eventos, devolución/reversión, legado y pruebas del servicio de producción con repositorios y transacciones simulados.
-- `npm run build`: TypeScript del backend y build de Vite correctos.
-- Se amplió `backend/tests/integration.ts` para verificar el nuevo saldo sobre PostgreSQL. Esta prueba de integración no se ejecutó para esta actualización porque no hay PostgreSQL de pruebas disponible en el entorno. Nunca ejecutarla sobre la base real del taller.
-- No se cambiaron los datos de Supabase, credenciales, Firebase, ni servicios reales de Render. No requiere cambios de esquema ni volver a ejecutar la migración.
-- En el despliegue, comprobar los tres servicios y el frontend con datos de prueba después de actualizar GitHub. Evitar registrar dos veces una recepción que fue directamente a un evento.
+# Verificación de actualización: rosetas, avance por insumo y tiras
+- `npm test`: 24 pruebas exitosas. Se conservan las pruebas de reservas, cartones independientes, correcciones, traslado de insumos sueltos a lotes y débito histórico; se añaden pruebas de roseta/botón para cintas sin estrella, 48 pares de tiras en festival, alternativas exclusivas, normalización de eventos activos y reglas de entregas cerradas.
+- `node frontend/tests/material-progress.mjs`: prueba de render de los componentes reales: tabla 200 / 50 / 150, botones de registro por insumo, modo solo lectura, roseta/botón obligatorios y alternativa de cartón con pita.
+- `npm run build`: TypeScript del backend y compilación de Vite correctos. Vite informa una advertencia no bloqueante por el tamaño de un bundle.
+- Las pruebas del servicio usan repositorios y transacciones simulados. No se ejecutó `npm run test:integration` porque no hay PostgreSQL de pruebas disponible. Esa prueba requiere una base aislada llamada cintas_test.
+- No se cambió el esquema de PostgreSQL, los datos, las credenciales ni los servicios reales. Los eventos activos se recalculan al leer y las entregas ya cerradas conservan sus reglas previas hasta que se reabran. No ejecutar migraciones para este parche.
+- Después de desplegar, comprobar el frontend y los servicios de producción e inventario con un evento de prueba antes de registrar datos reales.

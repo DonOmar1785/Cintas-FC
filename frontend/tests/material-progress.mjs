@@ -16,7 +16,7 @@ try{
  const {MaterialProgress,EntryEditor}=require(resolve(temp,'Events.cjs'));
  const {LineFields}=require(resolve(temp,'LineFields.cjs'));
  const {ReceiptAssignment}=require(resolve(temp,'Inventory.cjs'));
- const {preset,summary,key}=require(resolve(temp,'materials.cjs'));
+ const {preset,summary,key,canonical}=require(resolve(temp,'materials.cjs'));
  const line=preset('FERIA',{center:'BLANCO',rosette:'AMERICANA',champCard:11,peCard:13,foamFinal:false,foamChamp:false,foamPe:false})[0];
  const k=key('mono','azul');
  const event={lines:[line],entries:[{id:'loose',key:k,qty:50,coverage:{[k]:50},debits:{},source:'TALLER',user:'Demo',at:''}]};Object.assign(event,summary(event.lines,event.entries));
@@ -29,6 +29,14 @@ try{
  assert.match(noStar,/Color de roseta/);assert.match(noStar,/Botón \(obligatorio\)/);assert.doesNotMatch(noStar,/Tiras superiores/);
  const star=renderToStaticMarkup(React.createElement(LineFields,{line,set:()=>{}}));
  assert.match(star,/Cartón con pita/);assert.doesNotMatch(star,/value="NINGUNA"/);
+ const finalista=preset('FERIA',{center:'COLOR',rosette:'AMERICANA',champCard:11,peCard:13,foamFinal:false,foamChamp:false,foamPe:false}).find(l=>l.presetRole==='FINALISTA');
+ const fixed=renderToStaticMarkup(React.createElement(LineFields,{line:finalista,set:()=>{}}));
+ assert.match(fixed,/Excepción al centro blanco de 25 cm/);
+ assert.match(fixed,/Centro \(cm\).*?<input disabled="" type="number"[^>]*value="25"/);
+ assert.match(fixed,/Color del centro.*?<input disabled="" required="" value="blanco"/);
+ const exception=renderToStaticMarkup(React.createElement(LineFields,{line:canonical({...finalista,finalistaCenterException:true,centerCm:30,centerColor:'rojo'}),set:()=>{}}));
+ assert.match(exception,/Centro \(cm\).*?<input type="number"[^>]*value="30"/);
+ assert.match(exception,/Color del centro.*?<input required="" value="rojo"/);
  const modal=renderToStaticMarkup(React.createElement(EntryEditor,{event,mode:{loose:true,material:k},onClose:()=>{},onSave:()=>{}}));
  assert.match(modal,/Cantidad \(máximo 150\)/);assert.match(modal,/Completar todos/);assert.match(modal,/Fabricado \/ recibido en el evento/);assert.match(modal,/Sacado del inventario general/);assert.equal((modal.match(/type="radio"/g)||[]).length,2);assert.doesNotMatch(modal,/type="radio"[^>]*checked/);assert.match(modal,/placeholder="Escribe la cantidad"[^>]*value=""/);
  const lot=renderToStaticMarkup(React.createElement(EntryEditor,{event,mode:{line},onClose:()=>{},onSave:()=>{}}));

@@ -4,3 +4,9 @@
 - npm run build: backend TypeScript y frontend Vite compilados. Vite informa una advertencia no bloqueante por tamaño de bundle.
 - La prueba de integración aislada de PostgreSQL incluye dos asignaciones concurrentes del mismo material; no se ejecutó aquí porque no hay una base de pruebas disponible. No probar en producción.
 - No se ejecutaron migraciones, cambios de datos, modificaciones de credenciales ni despliegues en Render. Se recalculan eventos activos con las nuevas reglas y se preservan las entregas cerradas, los movimientos físicos y los registros previos.
+
+## Centros de finalistas
+- npm test: 34 pruebas exitosas; cuatro nuevas pruebas validan los totales de finalistas, excepción explícita, registros y reservas anteriores, y cierre histórico con regla 3.
+- node frontend/tests/material-progress.mjs: también comprueba que el centro blanco de 25 cm quede fijo por defecto y que al activar la excepción se permitan valores personalizados.
+- npm run build: correcto (misma advertencia no bloqueante sobre tamaño del bundle).
+- No se conectó a la base de producción ni se ejecutó migración SQL. No se realizó despliegue.

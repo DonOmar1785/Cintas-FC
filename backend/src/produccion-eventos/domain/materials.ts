@@ -2,12 +2,12 @@
 export type EventType='FERIA'|'FESTIVAL'|'PERSONALIZADO';
 export type Rosette='CORRIENTE'|'AMERICANA'|'NINGUNA';
 export type Top='TIRAS'|'ESPUMA'|'CARTON_PITA'|'NINGUNA';
-export type PresetRole='MORADAS_ASNALES'|'MORADAS_CAMPEONATOS'|'PECHERAS_TRICOLOR';
+export type PresetRole='MORADAS_ASNALES'|'MORADAS_CAMPEONATOS'|'PECHERAS_TRICOLOR'|'FINALISTA';
 export type Line={
  id:string;name:string;qty:number;color:string;kind:'NORMAL'|'QUINTO'|'TRICOLOR'|'CUSTOM';
  star:boolean;cardboard:number;double:boolean;bowA:string;bowB:string;
  center:boolean;centerCm:number;centerColor:string;sides:string[];
- rosette:Rosette;rosetteColor:string;button:boolean;top:Top;topColor:string;rulesVersion?:2|3;presetRole?:PresetRole;
+ rosette:Rosette;rosetteColor:string;button:boolean;top:Top;topColor:string;rulesVersion?:2|3|4;presetRole?:PresetRole;finalistaCenterException?:boolean;
 };
 export const FLAGS=['base','rosette','button','bottom','top','lid'] as const;
 export type Flag=typeof FLAGS[number];
@@ -27,16 +27,22 @@ function colorRules(line:Line):Line{
 export function presetRole(line:Line,type?:EventType):PresetRole|undefined{
  if(line.presetRole==='PECHERAS_TRICOLOR'&&line.kind==='TRICOLOR')return line.presetRole;
  if((line.presetRole==='MORADAS_ASNALES'||line.presetRole==='MORADAS_CAMPEONATOS')&&line.color==='morado')return line.presetRole;
+ if(line.presetRole==='FINALISTA')return 'FINALISTA';
  const n=line.name.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ');
  if(n==='pecheras tricolor'&&line.kind==='TRICOLOR')return 'PECHERAS_TRICOLOR';
  if(n==='moradas asnales'&&line.color==='morado')return 'MORADAS_ASNALES';
  if(n==='moradas campeonatos'&&line.color==='morado')return 'MORADAS_CAMPEONATOS';
+ if(/^finalistas?(?:\s|[·:-]|$)/.test(n))return 'FINALISTA';
  // Los IDs predeterminados son estables aunque se haya modificado el nombre.
  const ids=type==='FERIA'?['p10','p12','p13']:type==='FESTIVAL'?['p8','p10','p11']:[];
  if(line.color==='morado'&&line.id===ids[0])return 'MORADAS_ASNALES';
  if(line.color==='morado'&&line.id===ids[1])return 'MORADAS_CAMPEONATOS';
  if(line.kind==='TRICOLOR'&&line.id===ids[2])return 'PECHERAS_TRICOLOR';
+ const finalIds=type==='FERIA'?['p6','p7','p8','p9']:type==='FESTIVAL'?['p6','p7']:[];
+ if(finalIds.includes(line.id))return 'FINALISTA';
 }
+export function isFinalista(l:Line){return presetRole(l)==='FINALISTA';}
+export function defaultFinalistaCenter(l:Line){return isFinalista(l)&&l.finalistaCenterException!==true;}
 export function wideSides(l:Line){return presetRole(l)==='PECHERAS_TRICOLOR';}
 export function whiteCenter(l:Line){return ['MORADAS_ASNALES','MORADAS_CAMPEONATOS'].includes(presetRole(l)||'');}
 export function sideKey(l:Line,color:string){return key('lado',l.centerCm,color,wideSides(l)?'ANCHO':'NORMAL');}
@@ -48,11 +54,19 @@ function v2(line:Line,fallback:Exclude<Rosette,'NINGUNA'>='AMERICANA'):Line{
  else if(l.top==='NINGUNA')l.top='TIRAS';
  return l;
 }
-export function canonical(line:Line,fallback:Exclude<Rosette,'NINGUNA'>='AMERICANA'):Line{
+function v3(line:Line,fallback:Exclude<Rosette,'NINGUNA'>='AMERICANA'):Line{
  const l=v2(line,fallback);l.rulesVersion=3;
  const role=presetRole(l);if(role)l.presetRole=role;else delete l.presetRole;
  if(whiteCenter(l)){l.centerCm=25;l.centerColor='blanco';}
  if(wideSides(l))l.centerCm=25;
+ return l;
+}
+// Regla 4: los centros de finalistas no dependen de la opción general de color.
+export function canonical(line:Line,fallback:Exclude<Rosette,'NINGUNA'>='AMERICANA'):Line{
+ const l=v3(line,fallback);l.rulesVersion=4;
+ if(isFinalista(l)){
+  if(defaultFinalistaCenter(l)){l.center=true;l.centerCm=25;l.centerColor='blanco';}
+ }else delete l.finalistaCenterException;
  return l;
 }
 export function eventLines(lines:Line[],type:EventType='PERSONALIZADO'):Line[]{
@@ -62,7 +76,8 @@ export function eventLines(lines:Line[],type:EventType='PERSONALIZADO'):Line[]{
 }
 // Las entregas cerradas conservan la versión de reglas con la que fueron cerradas.
 function forCalculation(line:Line,historical:boolean):Line{
- if(!historical||line.rulesVersion===3)return canonical(line);
+ if(!historical||line.rulesVersion===4)return canonical(line);
+ if(line.rulesVersion===3)return v3(line);
  if(line.rulesVersion===2)return v2(line);
  const l=colorRules(line);
  if(!l.star){l.double=false;l.rosette='NINGUNA';l.button=false;l.top='NINGUNA';}
@@ -81,7 +96,7 @@ export function components(line:Line,historical=false):Record<Flag,Counts>{
  if(l.rosette!=='NINGUNA')add(c.rosette,{[key('roseta',l.rosette,l.rosetteColor)]:1});
  if(l.button)add(c.button,{[key('boton')]:1});
  if(l.center)add(c.bottom,{[key('centro',l.centerCm,l.centerColor)]:1});
- for(const s of l.sides)add(c.bottom,{[historical&&line.rulesVersion!==3?key('lado',s):sideKey(l,s)]:1});
+ for(const s of l.sides)add(c.bottom,{[historical&&line.rulesVersion!==3&&line.rulesVersion!==4?key('lado',s):sideKey(l,s)]:1});
  return c;
 }
 export function applicable(l:Line,historical=false){const c=components(l,historical);return FLAGS.filter(f=>Object.keys(c[f]).length>0);}
@@ -101,7 +116,9 @@ export function adaptEntries(lines:Line[],entries:Entry[]):Entry[]{
  const canWhite=!required[purple]&&!!required[white]&&lines.some(whiteCenter);
  const adapt=(e:Entry,context?:Line):Entry=>{
   const current=lines.find(l=>l.id===e.lineId),snapshot=e.line;
-  const l=snapshot?canonical({...snapshot,presetRole:presetRole(current||snapshot)||presetRole(snapshot)}):current||context;
+  // Respetar la medida física del lote anterior al nuevo centro de finalistas.
+  const saved=snapshot?{...snapshot,presetRole:presetRole(current||snapshot)||presetRole(snapshot)}:undefined;
+  const l=saved?(saved.rulesVersion===4?canonical(saved):v3(saved)):current||context;
   const convert=(k:string)=>{
    const p=parts(k);
    if(p[0]==='lado'&&p.length===2){
@@ -164,7 +181,7 @@ export function description(lines:Line[],obs='',historical=false){
  ].filter(Boolean).join('. ')+'.';
 }
 export function miniDescription(line:Line,historical=false){
- const l=forCalculation(line,historical),legacy=historical&&line.rulesVersion!==3;
+ const l=forCalculation(line,historical),legacy=historical&&line.rulesVersion!==3&&line.rulesVersion!==4;
  const pieces:string[]=[l.star?'Estrella · cartón '+l.cardboard+(l.double?' doble lujo':' un lujo'):('Cinta de '+l.centerCm+' cm')];
  if(l.center)pieces.push('Centro '+l.centerCm+' cm '+l.centerColor);
  if(l.sides.length)pieces.push('Lados '+(legacy?'':l.centerCm+' cm '+(wideSides(l)?'anchos ':''))+l.sides.join(' + '));

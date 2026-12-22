@@ -6,12 +6,12 @@ import {eventSchema,entrySchema,materialKey} from '../src/produccion-eventos/app
 const opts={center:'COLOR' as const,rosette:'CORRIENTE' as const,champCard:11,peCard:13,foamFinal:false,foamChamp:false,foamPe:false};
 const fair=preset('FERIA',opts),festival=preset('FESTIVAL',opts);
 const side=(size:number,color:string,width='NORMAL')=>key('lado',size,color,width);
-const old=(l:Line):Line=>({...l,rulesVersion:2,presetRole:undefined,centerColor:l.color==='morado'?'morado':l.centerColor});
+const old=(l:Line):Line=>({...l,rulesVersion:2,presetRole:undefined,centerColor:l.color==='morado'||l.presetRole==='FINALISTA'?l.color:l.centerColor});
 test('Los lados tienen la medida del centro; solo pecheras requieren anchos, no asnales tricolor',()=>{
  const f=totals(festival),m=totals(fair);
  assert.equal(f[side(30,'azul')],60);assert.equal(f[side(25,'azul')],16);
  assert.equal(m[side(25,'azul')],116);
- for(const t of [f,m]){assert.equal(t[side(25,'amarillo','ANCHO')],16);assert.equal(t[side(25,'rojo','ANCHO')],16);assert.equal(t[key('centro',25,'morado')],undefined);assert.equal(t[key('centro',25,'blanco')],14+(t===m?30:0));}
+ for(const t of [f,m]){assert.equal(t[side(25,'amarillo','ANCHO')],16);assert.equal(t[side(25,'rojo','ANCHO')],16);assert.equal(t[key('centro',25,'morado')],undefined);assert.equal(t[key('centro',25,'blanco')],14+(t===m?30+32:16));}
  const asnal=fair.find(l=>l.name==='Tricolor Asnales')!,pe=fair.find(l=>l.name==='Pecheras Tricolor')!;
  assert.equal(coverage(asnal,allFlags(asnal))[side(25,'amarillo')],1);assert.equal(coverage(pe,allFlags(pe))[side(25,'amarillo','ANCHO')],1);
  assert.match(miniDescription(pe),/Lados 25 cm anchos/);

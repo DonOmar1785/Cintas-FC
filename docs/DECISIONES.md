@@ -26,6 +26,12 @@
 - Al registrar cantidades nuevas no se admiten excedentes ni lotes por encima de la cantidad requerida (los excesos anteriores no se borran). La procedencia se elige explícitamente; no hay valor predeterminado. El atajo Completar todos rellena la cantidad pendiente.
 - Tras un ingreso físico, se ofrece asignar material a uno o varios eventos pendientes. Cada asignación se valida con el evento bloqueado y el stock físico bloqueado; las rosetas aún pueden tener déficit disponible por reserva, pero no hay nuevas asignaciones GLOBAL sin piezas físicas suficientes. Los ajustes manuales y los débitos históricos no se reescriben.
 
+## Centros de finalistas (regla 4)
+- Todas las finalistas usan centro de 25 cm blanco por defecto: 32 centros en la feria predeterminada y 16 en el festival predeterminado. Esto es independiente de la elección general de centros.
+- Cada ítem finalista puede activar una excepción explícita en la edición avanzada para personalizar centro y medida. Los lados mantienen la medida del centro.
+- Los eventos activos anteriores se normalizan al consultar y sus reservas se recalculan; no se reclasifican centros físicos, no se alteran débitos ni cantidades de premiaciones. Los avances previos de otros componentes se conservan. Las entregas cerradas con reglas anteriores mantienen su cálculo, hasta reabrirlas.
+- No requiere migración SQL; la versión de reglas se guarda en las líneas JSONB cuando se registra un cambio normal del evento.
+
 ## Criterios de aceptación seleccionados
 1. Feria de base: 264 premiaciones, 264 estrellas, 2.112 moños normales, 480 delgaditos, 528 lados, 264 rosetas, 264 botones.
 2. Festival: 148 premiaciones, 48 estrellas, 384 moños normales, 224 delgaditos, 100 centros de 30 cm; 48 pares de tiras de 70 por defecto, 148 rosetas y 148 botones (incluye puestos sin estrella).

@@ -1,7 +1,6 @@
-# Verificación de actualización: rosetas, avance por insumo y tiras
-- `npm test`: 24 pruebas exitosas. Se conservan las pruebas de reservas, cartones independientes, correcciones, traslado de insumos sueltos a lotes y débito histórico; se añaden pruebas de roseta/botón para cintas sin estrella, 48 pares de tiras en festival, alternativas exclusivas, normalización de eventos activos y reglas de entregas cerradas.
-- `node frontend/tests/material-progress.mjs`: prueba de render de los componentes reales: tabla 200 / 50 / 150, botones de registro por insumo, modo solo lectura, roseta/botón obligatorios y alternativa de cartón con pita.
-- `npm run build`: TypeScript del backend y compilación de Vite correctos. Vite informa una advertencia no bloqueante por el tamaño de un bundle.
-- Las pruebas del servicio usan repositorios y transacciones simulados. No se ejecutó `npm run test:integration` porque no hay PostgreSQL de pruebas disponible. Esa prueba requiere una base aislada llamada cintas_test.
-- No se cambió el esquema de PostgreSQL, los datos, las credenciales ni los servicios reales. Los eventos activos se recalculan al leer y las entregas ya cerradas conservan sus reglas previas hasta que se reabran. No ejecutar migraciones para este parche.
-- Después de desplegar, comprobar el frontend y los servicios de producción e inventario con un evento de prueba antes de registrar datos reales.
+# Verificación de actualización: lados, centros y asignaciones
+- npm test: 30 pruebas exitosas. Comprueban medidas de 25/30 cm, anchos exclusivos de pecheras, centro blanco de moradas, compatibilidad con eventos anteriores, avances y débitos sin duplicar, procedencia obligatoria, límites y el ejemplo 71 / 70 = 1 con asignación a dos ferias.
+- node frontend/tests/material-progress.mjs: verifica render de los componentes originales, tabla de producción, campos de cantidad vacíos, radios sin preselección, Completar todos, minidescripción y oferta de asignar un ingreso a eventos.
+- npm run build: backend TypeScript y frontend Vite compilados. Vite informa una advertencia no bloqueante por tamaño de bundle.
+- La prueba de integración aislada de PostgreSQL incluye dos asignaciones concurrentes del mismo material; no se ejecutó aquí porque no hay una base de pruebas disponible. No probar en producción.
+- No se ejecutaron migraciones, cambios de datos, modificaciones de credenciales ni despliegues en Render. Se recalculan eventos activos con las nuevas reglas y se preservan las entregas cerradas, los movimientos físicos y los registros previos.

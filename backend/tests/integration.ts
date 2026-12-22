@@ -35,6 +35,7 @@ test('PostgreSQL: migración, stock, concurrencia, reversión, permisos y confir
  const create=()=>service.create(employee,{name:'Integración '+randomUUID(),type:'FERIA',observations:'',lines:[l]});
  const e=await create(),k=key('roseta','AMERICANA','azul');
  const balance=async(k2:string)=>Number((await pool.query('SELECT balance FROM inventario.stock WHERE key=$1',[k2])).rows[0]?.balance||0);
+ await inv.adjustment(employee,k,10,'Stock de prueba inicial');
  const starting=await balance(k);
  const available=async()=>{const row=(await inv.list()).find(x=>x.key===k)!;return row.balance;};
  assert.equal(await available(),starting-20,'La reserva aparece inmediatamente al crear el evento');
@@ -46,6 +47,15 @@ test('PostgreSQL: migración, stock, concurrencia, reversión, permisos y confir
  await Promise.all([service.entry(employee,e.id,{mode:'LOOSE',key:k,qty:2,source:'GLOBAL'}),service.entry(boss,e.id,{mode:'LOOSE',key:k,qty:3,source:'GLOBAL'})]);
  assert.equal(await balance(k),starting-10);
  await service.remove(employee,e.id);assert.equal(await balance(k),starting);assert.equal(await available(),starting);
+ const receiving=await create(),strip=key('tiras70','azul');
+ await inv.adjustment(employee,strip,21,'Ingreso de prueba');
+ assert.equal((await inv.list()).find(x=>x.key===strip)!.balance,1);
+ const competing=await Promise.allSettled([service.entry(employee,receiving.id,{mode:'LOOSE',key:strip,qty:20,source:'GLOBAL'}),service.entry(boss,receiving.id,{mode:'LOOSE',key:strip,qty:20,source:'GLOBAL'})]);
+ assert.equal(competing.filter(r=>r.status==='fulfilled').length,1,'Solo una asignación concurrente puede completar los 20 pendientes');
+ assert.equal(await balance(strip),1);
+ assert.equal((await inv.list()).find(x=>x.key===strip)!.balance,1);
+ await assert.rejects(service.entry(employee,receiving.id,{mode:'LOOSE',key:strip,qty:1,source:'GLOBAL'}),/supera/);
+ await service.remove(employee,receiving.id);
  const direct=await create();await service.entry(employee,direct.id,{mode:'LOT',lineId:l.id,qty:5,flags:allFlags(l),source:'TALLER',useLoose:true});assert.equal(await balance(k),starting);assert.equal(await available(),starting-15);await service.remove(employee,direct.id);assert.equal(await available(),starting);
  const e2=await create(),assembly=assemblyKey(l,allFlags(l));
  await inv.assembly(employee,l,allFlags(l),20,false,'Entrada inicial');const initialAssembly=await balance(assembly);

@@ -11,7 +11,8 @@ export const FLAGS_LABEL:Record<keyof Flags,string>={base:'Estrella base',rosett
 export const FLAGS=Object.keys(FLAGS_LABEL) as (keyof Flags)[];
 export const palette:Record<string,string>={azul:'#5295f3',rojo:'#ec5c66',amarillo:'#eabf41',verde:'#4cb881',blanco:'#e7edf0',morado:'#b48bf4',tricolor:'#d9b55f'};
 export function decode(k:string):[string,...(string|number)[]]{try{return JSON.parse(k);}catch{return ['otro',k];}}
-export function materialLabel(k:string){const [t,a,b]=decode(k);switch(t){case 'centro':return a+' cm · '+b;case 'roseta':return a==='CORRIENTE'?'Corriente · '+b:'Americana · '+b;case 'carton':case 'tapa':return 'Cartón '+a;case 'boton':return 'Genérico';case 'espuma':return 'Sin medida';case 'carton_pita':return 'Unidad';case 'ensamble':return 'Ensamble';default:return String(a||t);}}
+export function materialLabel(k:string){const [t,a,b,w]=decode(k);switch(t){case 'lado':return b===undefined?String(a)+' · sin medida (anterior)':a+' cm · '+b+(w==='ANCHO'?' · ancho':'');case 'centro':return a+' cm · '+b;case 'roseta':return a==='CORRIENTE'?'Corriente · '+b:'Americana · '+b;case 'carton':case 'tapa':return 'Cartón '+a;case 'boton':return 'Genérico';case 'espuma':return 'Sin medida';case 'carton_pita':return 'Unidad';case 'ensamble':return 'Ensamble';default:return String(a||t);}}
+export function materialColor(k:string){const [t,a,b]=decode(k);return String(['centro','roseta','lado'].includes(t)&&b!==undefined?b:a||'');}
 export function key(...a:(string|number)[]){return JSON.stringify(a);}
 export function available(l:Line):Flags{return allFlags(l);}
 export const emptyFlags=():Flags=>({base:false,rosette:false,button:false,bottom:false,top:false,lid:false});

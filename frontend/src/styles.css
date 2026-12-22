@@ -33,3 +33,8 @@
 .source-option input[type=radio]{width:19px;height:19px;min-height:19px;margin:3px 0 0;accent-color:var(--gold);flex-shrink:0}
 .source-option b,.source-option small{display:block;line-height:1.45}
 .source-option small{margin-top:4px}
+
+/* Avances de estrellas y registro directo de premiaciones terminadas. */
+.stars-panel .material-progress-table th small{display:block;margin-top:4px;font-weight:400}
+.completed-actions{display:flex;gap:8px;margin-top:12px}
+.completed-actions>.btn{flex:1;min-height:42px}

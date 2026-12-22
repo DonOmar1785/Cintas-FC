@@ -13,7 +13,7 @@ try{
  const bundle=resolve(temp,'ui.cjs');
  await build({absWorkingDir:root,entryPoints:['./src/Events.tsx','./src/LineFields.tsx','./src/Inventory.tsx','../backend/src/produccion-eventos/domain/materials.ts'],outdir:temp,outExtension:{'.js':'.cjs'},entryNames:'[name]',bundle:true,platform:'node',format:'cjs',jsx:'automatic',external:['react','react-dom','react/jsx-runtime','react/jsx-dev-runtime'],define:{'import.meta.env':'{}'},logLevel:'silent'});
  const require=createRequire(bundle);
- const {MaterialProgress,EntryEditor}=require(resolve(temp,'Events.cjs'));
+ const {MaterialProgress,EntryEditor,StarProgress,StarEditor,CompletedCategories,AutofillDialog}=require(resolve(temp,'Events.cjs'));
  const {LineFields}=require(resolve(temp,'LineFields.cjs'));
  const {ReceiptAssignment}=require(resolve(temp,'Inventory.cjs'));
  const {preset,summary,key,canonical}=require(resolve(temp,'materials.cjs'));
@@ -25,6 +25,15 @@ try{
  assert.match(html,/>200<\/td><td class="success">50<\/td><td class="warning-text">150<\/td>/);
  assert.match(html,/Agregar Moños normales azul/);assert.match(html,/Agregar Centros/);assert.match(html,/Agregar Lados/);
  assert.doesNotMatch(renderToStaticMarkup(React.createElement(MaterialProgress,{event})),/aria-label="Agregar /);
+ const starTable=renderToStaticMarkup(React.createElement(StarProgress,{event,onAdd:()=>{}}));
+ assert.match(starTable,/Estrellas/);assert.match(starTable,/azul · cartón 11 un lujo/);assert.match(starTable,/Agregar estrella azul/);
+ const starGroup={id:'test',line,required:50,done:0,missing:50,extra:0};
+ const starEditor=renderToStaticMarkup(React.createElement(StarEditor,{event,group:starGroup,onClose:()=>{},onSave:()=>{}}));
+ assert.equal((starEditor.match(/type="radio"/g)||[]).length,2);assert.doesNotMatch(starEditor,/type="radio"[^>]*checked/);
+ const cats=renderToStaticMarkup(React.createElement(CompletedCategories,{event,onOne:()=>{},onMany:()=>{}}));
+ assert.match(cats,/>\+1<\/button>/);assert.match(cats,/>\+X<\/button>/);assert.doesNotMatch(cats,/Registrar insumos|Solo estrella|Avance de materiales/);
+ const warning=renderToStaticMarkup(React.createElement(AutofillDialog,{line,qty:1,warning:{requiresConfirmation:true,missingStars:1,missing:{[k]:4},revision:1},busy:false,error:'',onClose:()=>{},onConfirm:()=>{}}));
+ assert.match(warning,/No hay en la feria registrados todos los materiales necesarios/);assert.match(warning,/Sí, completar y autorrellenar/);assert.match(warning,/Estrellas base por registrar: 1/);
  const noStar=renderToStaticMarkup(React.createElement(LineFields,{line:{...line,star:false},set:()=>{}}));
  assert.match(noStar,/Color de roseta/);assert.match(noStar,/Botón \(obligatorio\)/);assert.doesNotMatch(noStar,/Tiras superiores/);
  const star=renderToStaticMarkup(React.createElement(LineFields,{line,set:()=>{}}));

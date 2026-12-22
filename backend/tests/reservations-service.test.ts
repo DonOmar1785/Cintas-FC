@@ -118,3 +118,93 @@ test('Ingreso 71 para una demanda 70: disponible 1, asignar a dos eventos deja 1
  await service.entry(actor,b.id,{mode:'LOOSE',key:strip,qty:20,source:'GLOBAL'});
  assert.equal(stock[strip],1);assert.equal(row().reserved,0);assert.equal(row().balance,1);
 });
+
+test('Nuevo flujo: +1 sin materiales pide confirmación, la confirmación rellena únicamente la composición y no toca el stock',async()=>{
+ const {service,stock,data,create}=fixture(),e=await create();
+ const before=structuredClone(data.get(e.id)),stockBefore=structuredClone(stock);
+ const p={lineId:l.id,qty:1,revision:e.revision,confirmAutofill:false};
+ const warning=await service.finishPieces(actor,e.id,p);
+ assert.ok('requiresConfirmation' in warning);
+ if(!('requiresConfirmation' in warning))throw new Error('No pidió confirmación');
+ assert.equal(warning.missingStars,1);assert.deepEqual(warning.missing,coverage(l,allFlags(l)));
+ assert.deepEqual(data.get(e.id),before);assert.deepEqual(stock,stockBefore);
+ const result=await service.finishPieces(actor,e.id,{...p,confirmAutofill:true});
+ assert.ok('categories' in result);if(!('categories' in result))throw Error('No completó');
+ assert.equal(result.categories[0].done,1);assert.deepEqual(result.workshop,coverage(l,allFlags(l)));
+ assert.equal(result.entries[0].flow,'FINISHED');assert.deepEqual(stock,stockBefore);
+ await assert.rejects(service.finishPieces(actor,e.id,{...p,confirmAutofill:true}),/cambió/);
+ await assert.rejects(service.finishPieces(actor,e.id,{...p,qty:50,revision:result.revision}),/supera/);
+});
+test('Nuevo flujo: registra estrellas con moños ya hechos, usa solo los materiales restantes y conserva las transferencias al eliminar',async()=>{
+ const {service,stock,create}=fixture(),e=await create();
+ const {starProgress,baseFlags}=await import('../src/produccion-eventos/domain/workflow');
+ const mono=key('mono','azul'),centro=key('centro',25,'blanco');
+ stock[mono]=20;stock[centro]=10;
+ let v=await service.entry(actor,e.id,{mode:'LOOSE',key:mono,qty:20,source:'GLOBAL'});
+ v=await service.star(actor,e.id,{groupId:starProgress(v.lines,v.entries)[0].id,qty:5,source:'TALLER'});
+ assert.equal(v.workshop[mono],20);assert.equal(starProgress(v.lines,v.entries)[0].done,5);assert.equal(stock[mono]||0,0);
+ v=await service.entry(actor,e.id,{mode:'LOOSE',key:centro,qty:4,source:'GLOBAL'});
+ v=await service.entry(actor,e.id,{mode:'LOOSE',key:k,qty:4,source:'GLOBAL'});
+ const before=structuredClone(v.workshop),beforeStock=structuredClone(stock);
+ const p={lineId:l.id,qty:2,revision:v.revision,confirmAutofill:false};
+ const warning=await service.finishPieces(actor,e.id,p);
+ if(!('requiresConfirmation' in warning))throw Error('No pidió confirmación');
+ assert.equal(warning.missingStars,0);assert.equal(warning.missing[mono],undefined);assert.equal(warning.missing[centro],undefined);assert.equal(warning.missing[k],undefined);
+ const result=await service.finishPieces(actor,e.id,{...p,confirmAutofill:true});
+ if(!('categories' in result))throw Error('No completó');
+ assert.equal(result.categories[0].done,2);assert.equal(starProgress(result.lines,result.entries)[0].done,5);
+ assert.equal(result.workshop[mono],20);assert.equal(result.workshop[centro],4);assert.equal(result.workshop[k],4);assert.deepEqual(stock,beforeStock);
+ const completed=result.entries.find(x=>x.flow==='FINISHED')!;
+ assert.equal(completed.transfers?.find(t=>t.flow==='STAR')?.qty,2);
+ const sum=completed.transfers!.reduce((m,t)=>add(m,t.debits),{} as Counts);assert.deepEqual(completed.debits,sum);
+ const restored=await service.removeEntry(actor,e.id,completed.id);
+ assert.deepEqual(restored.workshop,before);assert.deepEqual(stock,beforeStock);assert.equal(starProgress(restored.lines,restored.entries)[0].done,5);
+ await service.remove(actor,e.id);assert.equal(stock[mono],20);assert.equal(stock[centro],10);assert.equal(stock[k],20);
+});
+test('Nuevo flujo: lotes parciales anteriores se combinan sin volver a registrar estrellas ni materiales',async()=>{
+ const {service,create,stock}=fixture(),e=await create();const {baseFlags,starProgress}=await import('../src/produccion-eventos/domain/workflow');
+ const f={...baseFlags,rosette:true},bottom={...baseFlags,base:false,bottom:true};
+ let v=await service.entry(actor,e.id,{mode:'LOT',lineId:l.id,qty:5,flags:f,source:'TALLER',useLoose:true});
+ v=await service.entry(actor,e.id,{mode:'LOT',lineId:l.id,qty:3,flags:bottom,source:'TALLER',useLoose:true});
+ for(const [k,n] of Object.entries(coverage(l,{...allFlags(l),base:false,rosette:false,bottom:false},3)))v=await service.entry(actor,e.id,{mode:'LOOSE',key:k,qty:n,source:'TALLER'});
+ const before=structuredClone(v.workshop),beforeStock=structuredClone(stock);
+ const result=await service.finishPieces(actor,e.id,{lineId:l.id,qty:3,revision:v.revision,confirmAutofill:false});
+ if(!('categories' in result))throw Error('Pidió confirmación aunque los materiales estaban completos');
+ assert.equal(result.categories[0].done,3);assert.equal(starProgress(result.lines,result.entries)[0].done,5);assert.deepEqual(result.workshop,before);assert.deepEqual(stock,beforeStock);
+});
+test('Nuevo flujo: las estrellas del stock se descuentan por ensamble exacto y al completar no se descuentan otra vez',async()=>{
+ const {service,create,stock}=fixture(),e=await create();const {baseFlags,starProgress}=await import('../src/produccion-eventos/domain/workflow');const {assemblyKey}=await import('../src/produccion-eventos/domain/materials');
+ const g=starProgress(e.lines,e.entries)[0],stockKey=assemblyKey(l,baseFlags);
+ stock[stockKey]=2;
+ const v=await service.star(actor,e.id,{groupId:g.id,qty:2,source:'GLOBAL'});assert.equal(stock[stockKey]||0,0);
+ const next=await service.finishPieces(actor,e.id,{lineId:l.id,qty:1,revision:v.revision,confirmAutofill:true});
+ if(!('categories' in next))throw Error('No completó');
+ assert.equal(stock[stockKey]||0,0);assert.equal(starProgress(next.lines,next.entries)[0].done,2);
+ await service.remove(actor,e.id);assert.equal(stock[stockKey],2);
+});
+test('Nuevo flujo: no mezcla tamaños ni lujo; bases idénticas se comparten entre categorías',async()=>{
+ const {service,stock}=fixture();const {starProgress}=await import('../src/produccion-eventos/domain/workflow');
+ const a={...l,qty:3},b={...a,id:'otro',name:'Otra categoría',qty:2},c={...a,id:'doble',name:'Doble',double:true,qty:2},d={...a,id:'grande',name:'Cartón 13',cardboard:13,qty:2};
+ let e=await service.create(actor,{name:'Grupos',type:'PERSONALIZADO',observations:'',lines:[a,b,c,d]});
+ const groups=starProgress(e.lines,e.entries);assert.equal(groups.length,3);assert.equal(groups[0].required,5);
+ e=await service.star(actor,e.id,{groupId:groups[0].id,qty:4,source:'TALLER'});
+ assert.equal(starProgress(e.lines,e.entries)[0].done,4);
+ await assert.rejects(service.star(actor,e.id,{groupId:groups[0].id,qty:2,source:'TALLER'}),/supera/);
+ const result=await service.finishPieces(actor,e.id,{lineId:b.id,qty:2,revision:e.revision,confirmAutofill:true});
+ if(!('categories' in result))throw Error('No completó');
+ assert.equal(result.categories.find(x=>x.id===b.id)!.done,2);assert.equal(starProgress(result.lines,result.entries)[0].done,4);assert.equal(starProgress(result.lines,result.entries)[1].done,0);
+});
+test('Nuevo flujo: completar una cinta sin estrella registra sus centros, lados, roseta y botón sin crear estrellas',async()=>{
+ const {service}=fixture(),line=preset('FESTIVAL',{center:'BLANCO',rosette:'CORRIENTE',champCard:11,peCard:13,foamFinal:false,foamChamp:false,foamPe:false})[0];
+ const e=await service.create(actor,{name:'Festival',type:'FESTIVAL',observations:'',lines:[line]});
+ const result=await service.finishPieces(actor,e.id,{lineId:line.id,qty:2,revision:e.revision,confirmAutofill:true});
+ if(!('categories' in result))throw Error('No completó');assert.equal(result.categories[0].done,2);assert.deepEqual(result.workshop,coverage(line,allFlags(line),2));
+});
+test('Nuevo flujo: completar una segunda unidad no reutiliza los componentes ya incorporados en una terminada',async()=>{
+ const {service,create}=fixture(),e=await create();
+ const result=await service.finishPieces(actor,e.id,{lineId:l.id,qty:1,revision:e.revision,confirmAutofill:true});
+ if(!('categories' in result))throw Error('No completó');
+ const warning=await service.finishPieces(actor,e.id,{lineId:l.id,qty:1,revision:result.revision,confirmAutofill:false});
+ if(!('requiresConfirmation' in warning))throw Error('Reutilizó indebidamente una pieza terminada');
+ assert.equal(warning.missingStars,1);assert.deepEqual(warning.missing,coverage(l,allFlags(l)));
+});

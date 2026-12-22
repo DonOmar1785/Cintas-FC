@@ -15,3 +15,6 @@ export const entrySchema=z.discriminatedUnion('mode',[
  z.object({mode:z.literal('LOOSE'),key:materialKey,qty,source:z.enum(['TALLER','GLOBAL'])}).strict()
 ]);
 export const completionSchema=z.object({stage:z.union([z.literal(0),z.literal(1),z.literal(2)]),challenge:z.string().max(2000).optional(),reason:z.string().trim().max(1000).optional()}).strict();
+
+export const starAdvanceSchema=z.object({groupId:z.string().min(1).max(2000),qty,source:z.enum(['TALLER','GLOBAL'])}).strict();
+export const finishedAdvanceSchema=z.object({lineId:z.string().min(1).max(80),qty,revision:z.number().int().positive(),confirmAutofill:z.boolean().default(false)}).strict();

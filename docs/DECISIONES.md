@@ -17,7 +17,7 @@
 
 ## Nueva regla de materiales y avance
 - Toda premiación lleva roseta y botón, incluso las cintas sin estrella. Las estrellas requieren por defecto un par de tiras de 70 del color correspondiente, también en festivales; se puede sustituir por una unidad genérica de espuma o de cartón con pita. Este último se cuenta como insumo superior separado de base y tapa.
-- La edición avanzada permite definir el reemplazo por ítem. En Por hacer y En taller hay una tabla por material con requerido, hecho, faltante y botón de registro directo. El avance suelto utiliza el flujo transaccional existente y se traslada al lote al ensamblar, sin duplicar cantidades.
+- La edición avanzada permite definir el reemplazo por ítem. En Por hacer hay una tabla por material con requerido, hecho, faltante y botón de registro directo. El avance suelto utiliza el flujo transaccional existente y se traslada al lote al ensamblar, sin duplicar cantidades.
 - Los eventos activos creados antes de la actualización se normalizan al leer y se guardan con la nueva regla al editar/registrar avance. Las rosetas ausentes toman el primer tipo válido configurado en el pedido o, si no existe, el tipo predeterminado (festival: Corriente; otros: Americana). Los lotes históricos mantienen su cobertura y débitos originales. Las entregas cerradas mantienen la regla histórica hasta que el supervisor las reabra.
 
 ## Revisión de medidas y asignaciones
@@ -31,6 +31,12 @@
 - Cada ítem finalista puede activar una excepción explícita en la edición avanzada para personalizar centro y medida. Los lados mantienen la medida del centro.
 - Los eventos activos anteriores se normalizan al consultar y sus reservas se recalculan; no se reclasifican centros físicos, no se alteran débitos ni cantidades de premiaciones. Los avances previos de otros componentes se conservan. Las entregas cerradas con reglas anteriores mantienen su cálculo, hasta reabrirlas.
 - No requiere migración SQL; la versión de reglas se guarda en las líneas JSONB cuando se registra un cambio normal del evento.
+
+## Flujo de estrellas y premiaciones al 100%
+- Estrellas son bases agrupadas por color y composición exacta (cartón, lujo y moños). No son un nuevo tipo de stock ni generan reservas dobles; se registran con el ensamble base existente y transfieren insumos previamente registrados.
+- Completar usa primero los lotes parciales compatibles de la misma categoría y las bases disponibles de la misma composición. No reutiliza componentes de premiaciones terminadas. El resto de insumos se toma del avance suelto. Si la composición no se puede cubrir, se pide confirmación y se registran exclusivamente los faltantes, sin descontar stock físico no asignado.
+- Confirmación y cantidad se verifican bajo bloqueo del evento y revisión; una previsualización no guarda ni mueve stock. Los débitos anteriores pasan al lote nuevo con sus transferencias, y al eliminarlo se restauran las entradas consumidas. No se reescriben registros al desplegar.
+- Los registros anteriores siguen siendo legibles y corregibles. Los nuevos se identifican con un campo opcional en el JSON existente; se eliminan y registran de nuevo para corregir. Si existen lotes incompatibles, se conservan y se solicita corregirlos antes de duplicar producción. No se altera el esquema SQL.
 
 ## Criterios de aceptación seleccionados
 1. Feria de base: 264 premiaciones, 264 estrellas, 2.112 moños normales, 480 delgaditos, 528 lados, 264 rosetas, 264 botones.

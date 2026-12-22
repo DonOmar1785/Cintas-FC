@@ -10,3 +10,8 @@
 - node frontend/tests/material-progress.mjs: también comprueba que el centro blanco de 25 cm quede fijo por defecto y que al activar la excepción se permitan valores personalizados.
 - npm run build: correcto (misma advertencia no bloqueante sobre tamaño del bundle).
 - No se conectó a la base de producción ni se ejecutó migración SQL. No se realizó despliegue.
+
+## Estrellas y completadas
+- npm test: 41 pruebas exitosas. Se incluyen autorización de autorrelleno sin escrituras antes de confirmar, control de revisión y límites, transferencia de avances y débitos anteriores, agrupación por composición, uso de estrellas del stock, cintas sin estrella y exclusión de componentes de terminadas.
+- node frontend/tests/material-progress.mjs: renderiza tabla de estrellas, selección de procedencia, botones +1/+X y diálogo de autorrelleno, además de las comprobaciones anteriores.
+- npm run build: correcto. No se ejecutó la integración en PostgreSQL ni se desplegó o migró la BD de producción.

@@ -105,7 +105,7 @@ export function allFlags(l:Line,historical=false):Flags{const a=applicable(l,his
 export function totals(lines:Line[],historical=false){return lines.reduce((m,l)=>add(m,coverage(l,allFlags(l,historical),l.qty,historical)),{} as Counts);}
 export function stable(m:Counts){return JSON.stringify(Object.entries(m).sort(([a],[b])=>a.localeCompare(b)));}
 export function assemblyKey(l:Line,flags:Flags){return key('ensamble',stable(coverage(l,flags)));}
-export type Entry={id:string;lineId?:string;line?:Line;flags?:Flags;key?:string;qty:number;source:'TALLER'|'GLOBAL';coverage:Counts;debits:Counts;transfers?:Entry[];originalCoverage?:Counts;originalKey?:string;invalidated?:boolean;recovered?:boolean;user:string;at:string};
+export type Entry={id:string;flow?:'STAR'|'FINISHED';lineId?:string;line?:Line;flags?:Flags;key?:string;qty:number;source:'TALLER'|'GLOBAL';coverage:Counts;debits:Counts;transfers?:Entry[];originalCoverage?:Counts;originalKey?:string;invalidated?:boolean;recovered?:boolean;user:string;at:string};
 // Proyectar únicamente las claves antiguas de lados/centros. No se fabrican
 // piezas nuevas ni se altera ningún débito físico. Los lotes ya indican su medida;
 // un insumo suelto sin medida solo se reclasifica si existe una única opción.

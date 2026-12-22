@@ -5,11 +5,15 @@ import {Actor,audit,checkActor} from '../../shared/application/security';
 import {UOW,UnitOfWork,Transaction} from '../../shared/application/ports';
 import {EVENTS,EventRepository,Event} from './ports/repository';
 import {STOCK_MOVEMENT,StockMovementPort} from '../../inventario/application/ports/movement';
-import {Line,Entry,Counts,Flags,EventType,summary,description,coverage,stable,applicable,assemblyKey,add,isRosette,eventLines,key,adaptEntries} from '../domain/materials';
-import {entrySchema,eventSchema,completionSchema} from './validation';
+import {Line,Entry,Counts,Flags,EventType,summary,description,coverage,stable,allFlags,applicable,assemblyKey,add,isRosette,eventLines,key,adaptEntries} from '../domain/materials';
+import {entrySchema,eventSchema,completionSchema,starAdvanceSchema,finishedAdvanceSchema} from './validation';
+import {starProgress,starGroupKey,starLimit,baseFlags,planFinish} from '../domain/workflow';
+import {allocate} from './workflow-entries';
 type EventPayload=z.infer<typeof eventSchema>;
 type EntryPayload=z.infer<typeof entrySchema>;
 type Completion=z.infer<typeof completionSchema>;
+type StarAdvance=z.infer<typeof starAdvanceSchema>;
+type FinishedAdvance=z.infer<typeof finishedAdvanceSchema>;
 const challengeSecret=randomBytes(32);
 const view=(e:Event)=>{
  const historical=e.state==='COMPLETADA',lines=historical?e.lines:eventLines(e.lines,e.type);
@@ -105,6 +109,7 @@ export class ProductionService{
   return this.unit.run(async c=>{const e=await lock(this.repo,c,id,a);if(p.revision!==e.revision)throw new ConflictException("El evento cambió desde que abriste la edición. Cierra y vuelve a abrir para revisar.");const before={name:e.name,type:e.type,observations:e.observations,lines:e.lines};const invalidated:Entry[]=[];const nextLines=eventLines(p.lines,p.type);
    for(const x of e.entries.filter(active)){
     if(x.lineId&&x.flags){const l=nextLines.find(l=>l.id===x.lineId);if(!l||stable(coverage(l,x.flags,x.qty))!==stable(x.coverage)){invalidated.push(x);}}
+    else if(x.flow==='STAR'&&x.line&&!nextLines.some(l=>l.star&&l.qty>0&&starGroupKey(l)===starGroupKey(x.line!)))invalidated.push(x);
     else if(x.key&&!Object.keys(summary(nextLines,[]).required).includes(x.key))invalidated.push(x);
    }
    if(invalidated.length&&!p.confirmChanges)throw new ConflictException('El cambio invalida '+invalidated.length+' lote(s)/insumos existentes. Confirma para excluirlos del avance; podrás recuperarlos al stock.');
@@ -114,7 +119,7 @@ export class ProductionService{
  }
  async entry(a:Actor,id:string,p:EntryPayload,oldId?:string){
   return this.unit.run(async c=>{const e=await lock(this.repo,c,id,a);const before=debitSum(e.entries),previous=summary(e.lines,e.entries);
-   let old:Entry|undefined;if(oldId){old=undoEntry(e,oldId);if(old.invalidated)throw new ConflictException('Recupera o elimina el lote incompatible primero');}
+   let old:Entry|undefined;if(oldId){old=undoEntry(e,oldId);if(old.invalidated)throw new ConflictException('Recupera o elimina el lote incompatible primero');if(old.flow)throw new ConflictException('Para corregir este registro, elimínalo y vuelve a registrar la cantidad correcta.');}
    if(e.entries.length>=1000)throw new ConflictException('Máximo de 1000 registros por evento; consolida lotes.');
    const x=newEntry(e,p,a,old);e.entries.push(x);
    const after=summary(e.lines,e.entries);
@@ -126,6 +131,50 @@ export class ProductionService{
    const metadata=x.line&&x.flags?{[assemblyKey(x.line,x.flags)]:{line:x.line,flags:x.flags,label:x.line.name}}:{};
    await this.stock.move(c,a,change,oldId?'EDICION_AVANCE':'USO_EVENTO',oldId?'Corrección del avance':'Asignación a evento',e,metadata);
    e.state='EN_PROCESO';await audit(c,a,'AVANCE_TALLER',oldId?'MODIFICO':'CREO',e.name,{before:old,after:x});return save(this.repo,c,e);});
+ }
+ // Nuevo flujo: estrella base en una bolsa común por composición exacta.
+ async star(a:Actor,id:string,p:StarAdvance){
+  return this.unit.run(async c=>{
+   const e=await lock(this.repo,c,id,a),before=summary(e.lines,e.entries);
+   const group=starProgress(e.lines,e.entries).find(g=>g.id===p.groupId);
+   if(!group||p.qty>starLimit(e.lines,e.entries,group,p.source)||p.qty<1)throw new ConflictException('La cantidad supera las estrellas o materiales pendientes.');
+   const line=group.line,flags=baseFlags,total=coverage(line,flags,p.qty),stockKey=assemblyKey(line,flags);
+   const allocations:{id:string;qty:number}[]=[],left={...total};
+   if(p.source==='TALLER')for(const x of e.entries.filter(x=>active(x)&&x.key)){
+    const n=Math.min(x.qty,left[x.key!]||0);if(n>0){allocations.push({id:x.id,qty:n});add(left,{[x.key!]:n},-1);}
+   }
+   const {remaining,transfers,debits}=allocate(e.entries,allocations);
+   const x:Entry={id:randomUUID(),flow:'STAR',line,flags,qty:p.qty,source:p.source,coverage:total,debits:p.source==='GLOBAL'?{[stockKey]:p.qty}:debits,transfers,user:a.name,at:new Date().toISOString()};
+   e.entries=[...remaining,x];
+   if(e.entries.length>1000)throw new ConflictException('Máximo de 1000 registros por evento; consolida lotes.');
+   const after=summary(e.lines,e.entries);
+   for(const [k,n] of Object.entries(after.extra))if(n>(before.extra[k]||0))throw new ConflictException('La cantidad supera lo requerido para '+k);
+   if(p.source==='GLOBAL')await this.stock.move(c,a,{[stockKey]:-p.qty},'USO_EVENTO','Asignación de estrellas base a evento',e,{[stockKey]:{line,flags,label:line.name}});
+   e.state='EN_PROCESO';await audit(c,a,'AVANCE_TALLER','CREO',e.name,{after:x});return save(this.repo,c,e);
+  });
+ }
+ async finishPieces(a:Actor,id:string,p:FinishedAdvance){
+  return this.unit.run(async c=>{
+   const e=await lock(this.repo,c,id,a);
+   if(p.revision!==e.revision)throw new ConflictException('El evento cambió. Actualiza y vuelve a revisar los materiales.');
+   const line=e.lines.find(l=>l.id===p.lineId);if(!line)throw new BadRequestException('Categoría inválida');
+   const plan=planFinish(e.lines,e.entries,line,p.qty);
+   if(p.qty<1||p.qty>plan.max)throw new ConflictException('La cantidad supera las premiaciones pendientes de esta categoría.');
+   const before=summary(e.lines,e.entries),starsBefore=starProgress(e.lines,e.entries);
+   const {remaining,transfers,debits}=allocate(e.entries,plan.allocations);
+   const flags=allFlags(line),x:Entry={id:randomUUID(),flow:'FINISHED',lineId:line.id,line,flags,qty:p.qty,source:'TALLER',coverage:coverage(line,flags,p.qty),debits,transfers,user:a.name,at:new Date().toISOString()};
+   const next=[...remaining,x],after=summary(e.lines,next);
+   if(next.length>1000)throw new ConflictException('Máximo de 1000 registros por evento; consolida lotes.');
+   for(const [k,n] of Object.entries(after.extra))if(n>(before.extra[k]||0))throw new ConflictException('Hay materiales ya incorporados en otros lotes incompatibles. Revisa los registros de turno antes de completar: '+k);
+   for(const g of starProgress(e.lines,next))if(g.done>Math.max(g.required,starsBefore.find(s=>s.id===g.id)?.done||0))throw new ConflictException('Las estrellas compatibles ya están incorporadas en otros lotes. Revisa los registros de turno.');
+   if((Object.keys(plan.missing).length||plan.missingStars)&&!p.confirmAutofill)
+    return {requiresConfirmation:true as const,missing:plan.missing,missingStars:plan.missingStars,revision:e.revision};
+   // Solo se añade cobertura que faltaba; el resto se traslada con sus débitos.
+   // Completar en el taller no mueve stock global ni inventa ingresos físicos.
+   e.entries=next;e.state='EN_PROCESO';
+   await audit(c,a,'AVANCE_TALLER','CREO',e.name,{after:x,autofill:plan.missing,missingStars:plan.missingStars});
+   return save(this.repo,c,e);
+  });
  }
  async removeEntry(a:Actor,id:string,entryId:string){
   return this.unit.run(async c=>{const e=await lock(this.repo,c,id,a);const before=debitSum(e.entries);const old=undoEntry(e,entryId);

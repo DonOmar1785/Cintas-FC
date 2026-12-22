@@ -6,6 +6,7 @@ import {EventList,EventDetail,EventType,Line,Flags,Entry,Counts,FLAGS,FLAGS_LABE
 import {Button,Field,Modal,ErrorBox,Loading,Empty,PageTitle,Tabs,Dot,MaterialRows,Progress,useAction,Submit,AddButton} from './ui';
 import {LineFields} from './LineFields';
 import {entryLimit,miniDescription} from '../../backend/src/produccion-eventos/domain/materials';
+import {starProgress,starLimit,type StarGroup} from '../../backend/src/produccion-eventos/domain/workflow';
 const eventLabel:Record<EventType,string>={FERIA:'Feria',FESTIVAL:'Festival',PERSONALIZADO:'Personalizado'};
 const opts=(t:EventType)=>({center:'BLANCO',rosette:t==='FERIA'?'AMERICANA':'CORRIENTE',champCard:13,peCard:13,foamFinal:false,foamChamp:false,foamPe:false});
 export function Events(){
@@ -88,14 +89,66 @@ export function MaterialProgress({event,onAdd}:{event:EventDetail;onAdd?:(key:st
   </table></div>
  </section>)}</div>;
 }
+const starLabel=(l:Line)=>l.color+' · cartón '+l.cardboard+(l.double?' doble lujo':' un lujo');
+export function StarProgress({event,onAdd}:{event:EventDetail;onAdd?:(group:StarGroup)=>void}){
+ const groups=starProgress(event.lines,event.entries,event.state==='COMPLETADA');
+ if(!groups.length)return null;
+ return <section className="panel stars-panel"><h3>Estrellas</h3><div className="material-table-wrap"><table className="material-progress-table">
+ <thead><tr><th scope="col">Color / cartón</th><th scope="col">Hay que hacer</th><th scope="col">Se han hecho</th><th scope="col">Faltan por hacer</th>{onAdd&&<th scope="col"><span className="sr-only">Registrar</span></th>}</tr></thead>
+ <tbody>{groups.map(g=><tr key={g.id}><th scope="row"><span className="material-table-label"><Dot color={g.line.color}/>{starLabel(g.line)}</span><small className="muted">Moños: {g.line.bowA} + {g.line.bowB}</small></th><td>{g.required}</td><td className="success">{g.done}{g.extra>0&&<small className="material-extra">+{g.extra} extra</small>}</td><td className={g.missing?'warning-text':'success'}>{g.missing}</td>{onAdd&&<td><button type="button" className="iconbtn gold material-add" disabled={!g.missing} aria-label={'Agregar estrella '+starLabel(g.line)} onClick={()=>onAdd(g)}><Plus size={19}/></button></td>}</tr>)}</tbody>
+ </table></div></section>;
+}
+export function StarEditor({event,group,onClose,onSave}:{event:EventDetail;group:StarGroup;onClose:()=>void;onSave:(v:EventDetail)=>void}){
+ const [source,setSource]=useState<''|'TALLER'|'GLOBAL'>(''),[qty,setQty]=useState('');
+ const {busy,error,run}=useAction();
+ const current=starProgress(event.lines,event.entries).find(g=>g.id===group.id);
+ const max=current?starLimit(event.lines,event.entries,current,source):0,amount=Number(qty),valid=!!source&&qty!==''&&Number.isInteger(amount)&&amount>0&&amount<=max;
+ const save=()=>run(async()=>{if(!valid)return;onSave(await api<EventDetail>('production/events/'+event.id+'/stars','POST',{groupId:group.id,qty:amount,source}));});
+ return <Modal title="Registrar estrellas base" onClose={busy?()=>{}:onClose}><form onSubmit={e=>{e.preventDefault();save();}}>
+ <h3>{starLabel(group.line)}</h3><p className="muted">Solo la estrella base: moños, cartón y delgaditos si es doble lujo. Los demás componentes se registran por separado.</p>
+ <fieldset className="source-field"><legend>¿De dónde vienen las estrellas? (obligatorio)</legend>
+ <label className={'source-option '+(source==='TALLER'?'selected':'')}><input required type="radio" name="star-source" checked={source==='TALLER'} onChange={()=>{setSource('TALLER');setQty('');}}/><span><b>Fabricadas / recibidas en el evento</b><small>Utiliza los moños y cartones ya registrados en el evento; contabiliza solo lo que falte.</small></span></label>
+ <label className={'source-option '+(source==='GLOBAL'?'selected':'')}><input required type="radio" name="star-source" checked={source==='GLOBAL'} onChange={()=>{setSource('GLOBAL');setQty('');}}/><span><b>Sacadas del inventario general</b><small>Descuenta las estrellas base exactas del stock.</small></span></label>
+ </fieldset>
+ <Field label={'Cantidad (máximo '+max+')'}><input type="number" min="1" max={max} step="1" required placeholder="Escribe la cantidad" value={qty} disabled={!source||!max} onChange={e=>setQty(e.target.value)}/></Field>
+ <Button variant="secondary" disabled={!max||busy} onClick={()=>setQty(String(max))}>Completar todos{max?' ('+max+')':''}</Button>
+ <ErrorBox message={error}/><div className="actions"><Button variant="secondary" disabled={busy} onClick={onClose}>Cancelar</Button><Submit busy={busy} disabled={!valid}/></div>
+ </form></Modal>;
+}
+export function CompletedCategories({event,busy=false,onOne,onMany}:{event:EventDetail;busy?:boolean;onOne?:(l:Line)=>void;onMany?:(l:Line)=>void}){
+ return <div className="category-grid">{event.lines.map(l=>{const c=event.categories.find(x=>x.id===l.id)!;const done=Math.min(c.done,c.required),remaining=Math.max(0,c.required-done);
+ return <section className="panel category" key={l.id}><h3><Dot color={l.color}/> {l.name}</h3><p className="line-spec">{miniDescription(l,event.state==='COMPLETADA')}</p><Progress done={done} total={c.required}/><p className="muted">Faltan {remaining} por completar</p>
+ {onOne&&onMany&&<div className="completed-actions"><Button disabled={busy||!remaining} onClick={()=>onOne(l)}>+1</Button><Button variant="secondary" disabled={busy||!remaining} onClick={()=>onMany(l)}>+X</Button></div>}</section>;})}</div>;
+}
+function FinishAmount({line,max,busy,error,onClose,onAdd}:{line:Line;max:number;busy:boolean;error:string;onClose:()=>void;onAdd:(qty:number)=>void}){
+ const [qty,setQty]=useState(''),amount=Number(qty),valid=qty!==''&&Number.isInteger(amount)&&amount>0&&amount<=max;
+ return <Modal title="Agregar premiaciones completadas" onClose={busy?()=>{}:onClose}><form onSubmit={e=>{e.preventDefault();if(valid&&!busy)onAdd(amount);}}>
+ <h3>{line.name}</h3><p className="line-spec">{miniDescription(line)}</p>
+ <Field label={'Cantidad terminada al 100% (máximo '+max+')'}><input type="number" min="1" max={max} step="1" required placeholder="Escribe la cantidad" value={qty} onChange={e=>setQty(e.target.value)}/></Field><Button variant="secondary" disabled={!max||busy} onClick={()=>setQty(String(max))}>Completar todos ({max})</Button>
+ <ErrorBox message={error}/><div className="actions"><Button variant="secondary" disabled={busy} onClick={onClose}>Cancelar</Button><Submit busy={busy} disabled={!valid} label="Registrar completadas"/></div></form></Modal>;
+}
+type FinishWarning={requiresConfirmation:true;missing:Counts;missingStars:number;revision:number};
+export function AutofillDialog({warning,line,qty,busy,error,onClose,onConfirm}:{warning:FinishWarning;line:Line;qty:number;busy:boolean;error:string;onClose:()=>void;onConfirm:()=>void}){
+ return <Modal title="Faltan materiales en la feria" onClose={busy?()=>{}:onClose}><div className="notice warning"><AlertTriangle/><span>No hay en la feria registrados todos los materiales necesarios. ¿Aun así deseas marcar como completado y autorrellenar los faltantes?</span></div>
+ <p><b>{qty} × {line.name}</b></p>{warning.missingStars>0&&<p className="warning-text">Estrellas base por registrar: {warning.missingStars} · {starLabel(line)}</p>}
+ {Object.keys(warning.missing).length>0&&<MaterialRows counts={warning.missing}/>}
+ <p className="hint">Solo se añadirán los faltantes como fabricados o recibidos en el evento. Los materiales ya registrados se aprovecharán sin duplicarlos. No se descontará inventario general automáticamente.</p>
+ <ErrorBox message={error}/><div className="actions"><Button variant="secondary" disabled={busy} onClick={onClose}>Cancelar</Button><Button disabled={busy} onClick={onConfirm}>Sí, completar y autorrellenar</Button></div></Modal>;
+}
 export function EventPage({profile}:{profile:Profile}){
- const {id}=useParams(),nav=useNavigate();const [event,setEvent]=useState<EventDetail|null>(null),[error,setError]=useState(''),[tab,setTab]=useState('missing'),[edit,setEdit]=useState(false),[entry,setEntry]=useState<EntryMode|null>(null),[confirm,setConfirm]=useState<any>(null),[reason,setReason]=useState('');
+ const {id}=useParams(),nav=useNavigate();const [event,setEvent]=useState<EventDetail|null>(null),[error,setError]=useState(''),[tab,setTab]=useState('missing'),[edit,setEdit]=useState(false),[entry,setEntry]=useState<EntryMode|null>(null),[confirm,setConfirm]=useState<any>(null),[reason,setReason]=useState(''),[star,setStar]=useState<StarGroup|null>(null),[finishLine,setFinishLine]=useState<Line|null>(null),[fill,setFill]=useState<{line:Line;qty:number;warning:FinishWarning}|null>(null);
  const {busy,error:actionError,run}=useAction();
- const reload=()=>api<EventDetail>('production/events/'+id).then(e=>{setEvent(e);setError('');}).catch(e=>setError(err(e)));
+ const reload=()=>api<EventDetail>('production/events/'+id).then(e=>{setEvent(previous=>previous?.id===e.id&&previous.revision>e.revision?previous:e);setError('');}).catch(e=>setError(err(e)));
  useEffect(()=>{setEvent(null);void reload();const t=setInterval(reload,12000);return()=>clearInterval(t);},[id]);
  if(!event)return <><ErrorBox message={error}/>{!error&&<Loading/>}<Button variant="secondary" onClick={()=>nav('/eventos')}>Volver</Button></>;
  const locked=event.state==='COMPLETADA',leader=profile.role!=='EMPLEADO';const endpoint='production/events/'+id;
- const save=(v:EventDetail)=>{setEvent(v);setEntry(null);setEdit(false);};
+ const save=(v:EventDetail)=>{setEvent(v);setEntry(null);setEdit(false);setStar(null);};
+ const markFinished=(line:Line,qty:number,warning?:FinishWarning)=>run(async()=>{
+  const result=await api<EventDetail|FinishWarning>(endpoint+'/finished','POST',{lineId:line.id,qty,revision:warning?.revision??event.revision,confirmAutofill:!!warning});
+  setFinishLine(null);
+  if('requiresConfirmation' in result)setFill({line,qty,warning:result});
+  else{setEvent(result);setFill(null);}
+ });
  const act=(suffix:string,method:string,body?:unknown)=>run(async()=>{setEvent(await api<EventDetail>(endpoint+suffix,method,body));});
  const complete=(stage:number,challenge?:string)=>run(async()=>{const result=await api<any>(endpoint+'/complete','POST',{stage,challenge,reason:stage===2?reason:undefined});if(result.requiresConfirmation)setConfirm(result);else{setEvent(result);setConfirm(null);setReason('');}});
  const remove=()=>{if(window.confirm('¿Eliminar este evento? Se reintegrarán las asignaciones del inventario global.'))run(async()=>{await api(endpoint,'DELETE');nav('/eventos');});};
@@ -103,14 +156,17 @@ export function EventPage({profile}:{profile:Profile}){
  return <><PageTitle title={event.name} subtitle={eventLabel[event.type]+' · '+event.state.replace('_',' ').toLowerCase()} back={()=>nav('/eventos')} action={<Button variant="secondary" onClick={reload}><RefreshCw size={17}/> Actualizar</Button>}/>
  <div className="panel summary-panel"><div><span className="muted">Premiaciones terminadas</span><strong className="big">{event.categories.reduce((n,c)=>n+Math.min(c.done,c.required),0)}<small> / {event.categories.reduce((n,c)=>n+c.required,0)}</small></strong></div><Progress done={event.categories.reduce((n,c)=>n+Math.min(c.done,c.required),0)} total={event.categories.reduce((n,c)=>n+c.required,0)}/></div>
  <ErrorBox message={error||actionError}/>{event.completion&&<div className={event.completion.incomplete?'notice warning':'notice'}><CheckCircle2/><div><b>{event.completion.incomplete?'Completada con faltantes':'Evento completado'}</b><p>{event.completion.user} · {date(event.completion.at)}</p>{event.completion.incomplete&&<><p>{event.completion.reason}</p>{Object.entries(event.completion.missing).map(([k,n])=><div key={k}>{MATERIAL_GROUPS[decode(k)[0]]} · {materialLabel(k)}: {n}</div>)}{event.completion.missingAssembly.map(x=><div key={x.id}>{x.name}: {x.missing} sin terminar</div>)}</>}</div></div>}
- <Tabs items={[{id:'missing',label:'Por hacer'},{id:'workshop',label:'En taller'},{id:'total',label:'Total / Config.'}]} value={tab} set={setTab}/>
- {tab==='missing'&&<>{progressTable}<section className="panel description"><h3>Especificaciones de producción</h3><p>{event.description}</p></section></>}
- {tab==='workshop'&&<><div className="section-head"><h3>Categorías</h3>{!locked&&<AddButton label="Insumo suelto" onClick={()=>setEntry({loose:true})}/>}</div><div className="category-grid">{event.lines.map(l=>{const c=event.categories.find(x=>x.id===l.id)!;return <section className="panel category" key={l.id}><div className="section-head"><h3><Dot color={l.color}/> {l.name}</h3>{!locked&&<button className="iconbtn gold" aria-label={'Registrar avance '+l.name} onClick={()=>setEntry({line:l})}><Plus/></button>}</div><p className="line-spec">{miniDescription(l,locked)}</p><Progress done={c.done} total={c.required}/><p className="muted">{c.partial} registradas en lotes (incluye terminadas)</p></section>;})}</div>
- <h3>Avance de materiales</h3>{progressTable}
- <section className="panel"><h3>Registros de turno</h3>{!event.entries.length?<Empty message="Todavía no se han registrado avances."/>:event.entries.slice().reverse().map(x=><div className="entry-row" key={x.id}><div><b>{x.qty} × {x.line?.name||(x.key?MATERIAL_GROUPS[decode(x.key)[0]]+' · '+materialLabel(x.key):'Insumo')}</b><p>{x.flags?FLAGS.filter(f=>x.flags![f]).map(f=>FLAGS_LABEL[f]).join(' · '):'Insumo suelto'}</p><small>{x.user} · {date(x.at)} · {x.source==='GLOBAL'?'Stock general':'Taller'}</small>{x.invalidated&&<p className="warning-text">{x.recovered?'Recuperado en inventario':'Incompatible: excluido del avance'}</p>}</div>{!locked&&!x.recovered&&<div className="entry-actions">{!x.invalidated&&<button className="iconbtn" aria-label="Editar avance" onClick={()=>setEntry({existing:x,line:event.lines.find(l=>l.id===x.lineId)})}><Pencil size={17}/></button>}{x.invalidated&&<Button variant="secondary" onClick={()=>{if(window.confirm('Confirma que estas piezas están físicamente disponibles para regresar al taller.'))act('/entries/'+x.id+'/recover','POST');}}><Package size={16}/> Recuperar</Button>}<button className="iconbtn danger-text" aria-label="Eliminar avance" onClick={()=>{if(window.confirm('¿Eliminar el registro y revertir su asignación?'))act('/entries/'+x.id,'DELETE');}}><Trash2 size={17}/></button></div>}</div>)}</section></>}
+ <Tabs items={[{id:'missing',label:'Por hacer'},{id:'workshop',label:'Completadas'},{id:'total',label:'Total / Config.'}]} value={tab} set={setTab}/>
+ {tab==='missing'&&<><StarProgress event={event} onAdd={locked?undefined:setStar}/>{progressTable}<section className="panel description"><h3>Especificaciones de producción</h3><p>{event.description}</p></section>
+ <section className="panel"><h3>Registros de turno</h3>{!event.entries.length?<Empty message="Todavía no se han registrado avances."/>:event.entries.slice().reverse().map(x=><div className="entry-row" key={x.id}><div><b>{x.qty} × {x.flow==='STAR'&&x.line?'Estrella base · '+starLabel(x.line):x.flow==='FINISHED'&&x.line?'Completada · '+x.line.name:x.line?.name||(x.key?MATERIAL_GROUPS[decode(x.key)[0]]+' · '+materialLabel(x.key):'Insumo')}</b><p>{x.flags?FLAGS.filter(f=>x.flags![f]).map(f=>FLAGS_LABEL[f]).join(' · '):'Insumo suelto'}</p><small>{x.user} · {date(x.at)} · {x.source==='GLOBAL'?'Stock general':'Taller'}</small>{x.invalidated&&<p className="warning-text">{x.recovered?'Recuperado en inventario':'Incompatible: excluido del avance'}</p>}</div>{!locked&&!x.recovered&&<div className="entry-actions">{!x.invalidated&&!x.flow&&<button className="iconbtn" aria-label="Editar avance" onClick={()=>setEntry({existing:x,line:event.lines.find(l=>l.id===x.lineId)})}><Pencil size={17}/></button>}{x.invalidated&&<Button variant="secondary" onClick={()=>{if(window.confirm('Confirma que estas piezas están físicamente disponibles para regresar al taller.'))act('/entries/'+x.id+'/recover','POST');}}><Package size={16}/> Recuperar</Button>}<button className="iconbtn danger-text" aria-label="Eliminar avance" onClick={()=>{if(window.confirm(x.flow==='FINISHED'?'¿Eliminar el registro? Los materiales ya registrados volverán al avance del evento y se quitará lo que se autorrellenó.':x.flow==='STAR'&&x.source==='TALLER'?'¿Eliminar las estrellas? Se restaurarán los insumos previos utilizados y se quitará el avance nuevo.':'¿Eliminar el registro y revertir su asignación?'))act('/entries/'+x.id,'DELETE');}}><Trash2 size={17}/></button></div>}</div>)}</section>
+ </>}
+ {tab==='workshop'&&<CompletedCategories event={event} busy={busy} onOne={locked?undefined:l=>markFinished(l,1)} onMany={locked?undefined:setFinishLine}/>}
  {tab==='total'&&<><MaterialRows counts={event.required}/><section className="panel description"><h3>Configuración</h3><p>{event.description}</p><div className="actions">{!locked&&<><Button variant="secondary" onClick={()=>setEdit(true)}><Pencil size={17}/> Editar evento</Button>{leader&&<Button disabled={busy} onClick={()=>{if(window.confirm('¿Marcar evento como completado?'))complete(0);}}><CheckCircle2 size={18}/> Completar</Button>}<Button variant="danger" disabled={busy} onClick={remove}><Trash2 size={17}/> Eliminar</Button></>}{locked&&profile.role==='SUPERVISOR'&&<Button onClick={()=>{if(window.confirm('¿Reabrir evento?'))act('/reopen','POST');}}><RotateCcw size={17}/> Reabrir</Button>}</div></section></>}
  {edit&&<EventEditor type={event.type} existing={event} onClose={()=>setEdit(false)} onSave={save}/>}
  {entry&&<EntryEditor event={event} mode={entry} onClose={()=>setEntry(null)} onSave={save}/>}
+ {star&&<StarEditor event={event} group={star} onClose={()=>setStar(null)} onSave={save}/>}
+ {finishLine&&<FinishAmount line={finishLine} max={Math.max(0,event.categories.find(c=>c.id===finishLine.id)?.missing||0)} busy={busy} error={actionError} onClose={()=>setFinishLine(null)} onAdd={n=>markFinished(finishLine,n)}/>}
+ {fill&&<AutofillDialog warning={fill.warning} line={fill.line} qty={fill.qty} busy={busy} error={actionError} onClose={()=>setFill(null)} onConfirm={()=>markFinished(fill.line,fill.qty,fill.warning)}/>}
  {confirm&&<Modal title={confirm.stage===1?'Faltan materiales o ensamblajes':'Confirmación final de entrega'} onClose={()=>{setConfirm(null);setReason('');}}><div className="notice warning"><AlertTriangle/><span>La entrega quedará registrada con faltantes de forma permanente en la descripción.</span></div><MaterialRows counts={confirm.missing as Counts}/>{confirm.missingAssembly.map((x:any)=><p key={x.id}>{x.name}: {x.missing} sin terminar</p>)}{confirm.stage===2&&<Field label="Motivo de la entrega incompleta"><textarea required value={reason} onChange={e=>setReason(e.target.value)}/></Field>}<ErrorBox message={actionError}/><div className="actions"><Button variant="secondary" onClick={()=>setConfirm(null)}>Volver a producir</Button><Button disabled={busy||(confirm.stage===2&&!reason.trim())} onClick={()=>complete(confirm.stage,confirm.challenge)}>{confirm.stage===1?'Revisé los faltantes':'Confirmar entrega incompleta'}</Button></div></Modal>}
  </>;
 }
